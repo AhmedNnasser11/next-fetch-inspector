@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+
+- Removed the optional `next` peer dependency. The package never imports Next.js, so it now has zero dependencies of any kind (requirement unchanged: Next.js ≥ 13.4).
+
 ## 0.4.2
 
 - Docs: step-by-step quick start with a diagram of where each file goes, and the `next.config` logging option as a standard step.

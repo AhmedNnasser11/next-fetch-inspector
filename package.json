@@ -1,6 +1,6 @@
 {
   "name": "next-fetch-inspector",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "A Network tab for server-side fetch() in Next.js: see the request, response and a ready-to-run cURL for every fetch in Server Components, Route Handlers and Server Actions. Dev only, zero dependencies.",
   "keywords": [
     "nextjs",
@@ -67,14 +67,6 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.js"
-  },
-  "peerDependencies": {
-    "next": ">=13.4"
-  },
-  "peerDependenciesMeta": {
-    "next": {
-      "optional": true
-    }
   },
   "engines": {
     "node": ">=20.9"
