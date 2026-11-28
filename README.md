@@ -152,7 +152,7 @@ See [SECURITY.md](./SECURITY.md) for the threat model. In short:
 - A `fetch` started *while another recorded fetch is still in flight in the same async context* is counted as part of it. For example, a token-refresh call made from inside a custom fetch wrapper won't get its own row.
 - Duration is the time until the response headers arrive, not until the body finishes.
 - Request bodies bigger than `maxBodySize` are cut. You get a warning, and the copied cURL starts with a `# ⚠ … body was cut` comment so nobody replays half a body by accident.
-- With `allowInProduction`, requests are only logged / sent to `onEntry`. Nothing is kept in memory, because there is no dashboard in production.
+- With `allowInProduction`, requests are logged, sent to `onEntry`, and kept in memory (`getEntries()`), but the dashboard route stays 404 in production.
 
 ## Requirements
 

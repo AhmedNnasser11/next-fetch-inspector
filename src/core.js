@@ -15,8 +15,6 @@ import { cleanSource, mapPosition } from './sourcemap.js'
 
 export const VERSION = '0.3.1'
 
-const isProduction = () => globalThis.process?.env?.NODE_ENV === 'production'
-
 /** fetch() upper-cases only these methods; anything else is sent exactly as written. */
 const NORMALIZED_METHODS = new Set(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT'])
 export function normalizeMethod(m) {
@@ -101,11 +99,10 @@ function bump(state = getState()) {
 
 /**
  * Prints the dashboard link (with its access token) once per process — even
- * with log: false, since it's the only way to open the dashboard. Never in
- * production, where the dashboard doesn't exist.
+ * with log: false, since it's the only way to open the dashboard.
  */
 function announce(state) {
-  if (state.announced || isProduction()) return
+  if (state.announced) return
   state.announced = true
   const path = state.options.dashboardPath
   if (!path) return
@@ -428,9 +425,6 @@ function pickNextOptions(init) {
 
 function push(state, entry) {
   bump(state)
-  // In production (allowInProduction) the dashboard is 404, so keeping raw
-  // requests — real tokens included — in memory would only be a liability.
-  if (isProduction()) return
   state.entries.push(entry)
   const over = state.entries.length - state.options.maxEntries
   if (over > 0) state.entries.splice(0, over)

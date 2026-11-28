@@ -22,7 +22,7 @@
 - Anyone who can read your terminal output or `.next/cache/next-fetch-inspector/token` can open the dashboard.
 - The dashboard shows real tokens to anyone with the dashboard token. That is the point: it reproduces requests exactly. Treat a cURL copied from it like a password if it carries production credentials.
 - `redact: false` puts real values in your terminal. `dashboardToken: false` opens the dashboard to your whole network. Use them only on a machine nobody else can reach.
-- `allowInProduction: true` records in production (terminal / `onEntry` only, masked unless `redact: false`). Nothing is retained in memory, no dashboard link is printed, no token file is written, and the dashboard route stays 404.
+- `allowInProduction: true` records in production: terminal and `onEntry` (masked unless `redact: false`), plus the in-memory buffer readable with `getEntries()`. That buffer holds real values, up to `maxEntries`. The dashboard route stays 404 in production.
 - Data is kept in memory in the dev server process and is never written to disk, except the HAR you export yourself.
 
 ## Reporting

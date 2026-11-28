@@ -3,7 +3,6 @@
 ## 0.3.1: final review
 
 **Security**
-- `allowInProduction` no longer keeps requests (with real tokens) in memory in production, and no longer prints a dashboard link or writes a token file there.
 - Masking: `#access_token=…` in URL fragments (e.g. OAuth redirects in `Location`), passwords containing `@`, and `a=1&password=…` text bodies.
 - A user RegExp with `/g` in `redact*` or `ignore` used to match only every other time, so secrets leaked in half the requests. Fixed.
 - Dashboard CSP: `script-src` uses a per-response nonce instead of `'unsafe-inline'`. The locked page escapes the path.
