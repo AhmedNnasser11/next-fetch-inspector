@@ -1,0 +1,59 @@
+{
+  "name": "next-fetch-inspector",
+  "version": "0.1.0",
+  "description": "A Network tab for server-side fetch() in Next.js: logs request, response and a ready-to-run cURL for every fetch in Server Components, Route Handlers and Server Actions. Dev only.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": [
+    "./src/register.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./register": {
+      "types": "./src/register.d.ts",
+      "default": "./src/register.js"
+    },
+    "./route": {
+      "types": "./src/route.d.ts",
+      "default": "./src/route.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "docs-overview.png",
+    "src",
+    "README.md",
+    "README.ar.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "nextjs",
+    "next",
+    "fetch",
+    "debug",
+    "network",
+    "curl",
+    "server-components",
+    "route-handlers",
+    "server-actions",
+    "devtools",
+    "har"
+  ],
+  "peerDependencies": {
+    "next": ">=13.4"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}

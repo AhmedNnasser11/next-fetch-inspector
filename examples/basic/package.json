@@ -1,0 +1,20 @@
+{
+  "name": "next-fetch-inspector-example",
+  "private": true,
+  "scripts": {
+    "mock": "node mock-api.mjs",
+    "dev": "next dev",
+    "dev:webpack": "next dev --webpack"
+  },
+  "dependencies": {
+    "next": "^16.0.0",
+    "next-fetch-inspector": "file:../..",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "typescript": "^5"
+  }
+}
