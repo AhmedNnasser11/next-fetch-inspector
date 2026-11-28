@@ -19,6 +19,7 @@
 - JSON keys named `__proto__` are kept as normal keys when masking.
 
 **UX / performance**
+- Keeps the last **50** requests in memory by default (was 200). Change it with `maxEntries`.
 - Pause / Resume shows a yellow bar in the dashboard and prints a line in the terminal.
 - The dashboard link is printed even with `log: false`.
 - Finished entries' views are cached, so polling doesn't re-run masking and cURL generation every second.

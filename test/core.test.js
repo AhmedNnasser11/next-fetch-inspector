@@ -470,6 +470,15 @@ test('REVIEW: "__proto__" keys in JSON bodies stay normal keys', async () => {
   assert.equal({}.password, undefined) // nothing polluted
 })
 
+test('keeps only the last 50 requests by default', async () => {
+  for (let i = 1; i <= 55; i++) await fetch(`${base}/n${i}`).then((r) => r.text())
+  await wait(30)
+  const paths = getEntries().map((e) => new URL(e.request.url).pathname)
+  assert.equal(paths.length, 50)
+  assert.equal(paths[0], '/n6') // the 5 oldest were dropped
+  assert.equal(paths.at(-1), '/n55')
+})
+
 test('toCurl handles GET / HEAD / DELETE', () => {
   const h = {}
   assert.equal(toCurl({ method: 'GET', url: 'https://a.b', headers: h, body: null }), "curl 'https://a.b'")

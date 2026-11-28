@@ -108,7 +108,7 @@ export async function register() {
       // redact: false,                         // real values in the terminal / onEntry too
       maxBodySize: 200_000,           // chars captured per body (default 100k)
       maxLogBodySize: 3_000,          // chars printed in the terminal (default 1.5k)
-      maxEntries: 500,                // kept for the dashboard (default 200)
+      maxEntries: 100,                // kept in memory for the dashboard (default 50)
       bodyTimeoutMs: 5_000,           // stop reading streaming bodies after this long
       onEntry: (entry) => { /* send it anywhere */ },
     })

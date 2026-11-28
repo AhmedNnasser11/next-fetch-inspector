@@ -27,7 +27,7 @@ const STATE_KEY = Symbol.for('next-fetch-inspector.state')
 /** @type {Required<import('./types').InspectorOptions>} */
 const DEFAULTS = {
   log: 'full',
-  maxEntries: 200,
+  maxEntries: 50,
   maxBodySize: 100_000,
   maxLogBodySize: 1_500,
   bodyTimeoutMs: 5_000,

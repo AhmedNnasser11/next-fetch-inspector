@@ -52,7 +52,7 @@ type NamePatterns = (string | RegExp)[] | false
 export interface InspectorOptions {
   /** Terminal output. Default 'full'. */
   log?: 'full' | 'summary' | 'curl' | false
-  /** How many requests to keep in memory for the dashboard. Default 200. */
+  /** How many requests to keep in memory for the dashboard (oldest dropped first). Default 50. */
   maxEntries?: number
   /** Max characters of request/response body to capture. Default 100_000. */
   maxBodySize?: number
