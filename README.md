@@ -1,58 +1,77 @@
-# next-fetch-inspector
+# next-fetch-inspector: a Network tab for server-side fetch in Next.js
 
-**A Network tab for server-side `fetch()` in Next.js.**
+[![npm version](https://img.shields.io/npm/v/next-fetch-inspector.svg)](https://www.npmjs.com/package/next-fetch-inspector)
+[![tests](https://img.shields.io/badge/tests-33%20passing-brightgreen.svg)](./docs/testing.md)
+[![Next.js](https://img.shields.io/badge/Next.js-13.4%20→%2016-black.svg)](https://nextjs.org)
+[![zero dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](./package.json)
+[![license: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](./LICENSE)
 
-Browser DevTools only see requests the *browser* makes. Every `fetch()` in a Server Component, Route Handler, Server Action or `generateMetadata` runs in Node.js, so it never shows up there. Next.js' built-in `logging.fetches` prints the URL and cache status, but no headers, no body, no response, and no way to replay the call.
+**next-fetch-inspector is a development-only tool that shows every `fetch()` your Next.js server makes, with its request, response and a ready-to-run cURL command.** It covers Server Components, Route Handlers, Server Actions and `generateMetadata`, none of which show up in the browser's Network tab.
 
-`next-fetch-inspector` records each server-side fetch and gives you:
+You get it in your terminal and in a local dashboard. Copy the exact request as cURL and send it to your backend developer, and they can reproduce the bug in one paste.
 
-- **Terminal log**: method, URL, status, duration, the file and line that made the call, request/response headers and bodies, and a ready-to-run **cURL** command.
-- **Dashboard** at `/fetch-inspector`: your local Network tab for the server. It shows **real values** (tokens, cookies, bodies), so **Copy cURL** gives the backend developer the exact request to reproduce the bug. It also has filters, request/response viewers, copy-as-`fetch()`, **Copy redacted** for public places, a **Hide secrets** toggle for screen sharing, and two HAR exports like Chrome's: sanitized, or with secrets. You can drag a HAR into Chrome DevTools › Network.
-- **Next.js cache awareness**: it tells you when Next.js answered from its cache and **no network request was made**.
+![next-fetch-inspector dashboard showing server-side fetch requests in Next.js, with a warning for a JSON body sent without Content-Type](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-warning.png)
+
+**Try it in 1 minute:** clone the [playground repo](https://github.com/AhmedNnasser11/next-fetch-inspector-playground). It's a Next.js 16 app with a mock API and 21 buttons for GET / POST / PUT / PATCH / DELETE, covering both success and error cases.
+
+---
+
+## Contents
+
+- [Why: the problem it solves](#why-the-problem-it-solves)
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Screenshots](#screenshots)
+- [How it compares](#how-it-compares)
+- [Configuration](#configuration)
+- [Is it safe?](#is-it-safe)
+- [FAQ](#faq)
+- [Documentation](#documentation)
+- [Credits](#credits)
+
+## Why: the problem it solves
+
+When a Next.js Server Component calls `fetch()`, the request runs in **Node.js**, not the browser. Chrome DevTools never sees it. When an API call fails on the server, you usually end up adding `console.log` everywhere to find out:
+
+- What URL, headers and body were actually sent?
+- What did the API answer?
+- Did the request even reach the network, or did the **Next.js cache** answer it?
+- How do I give the backend developer something they can run?
+
+Next.js' built-in [`logging.fetches`](https://nextjs.org/docs/app/api-reference/config/next-config-js/logging) prints only the URL and cache status. `next dev --inspect` gives you a debugger but no Network tab for server requests. **next-fetch-inspector fills that gap.**
+
+## Features
+
+- **Every server-side `fetch()` captured**: method, URL, status, duration, request and response headers and bodies.
+- **The file and line that made the call**, e.g. `app/page.tsx:9:23`, resolved through source maps under Turbopack.
+- **Copy as cURL, exactly as sent.** Tokens, cookies and body are included, so the request can be reproduced 1:1.
+- **Copy redacted.** The same cURL with secrets masked, for issues and chat.
+- **Next.js cache awareness**: `⚡ served by the Next.js cache — no network request was made`.
 - **Hints for common mistakes**:
-  - JSON body sent without `Content-Type: application/json` (fetch sends `text/plain`)
-  - a relative URL like `fetch('/api/users')` on the server
-  - HTML coming back when you asked for JSON
+  - JSON sent without `Content-Type: application/json`
+  - relative URLs on the server
+  - HTML returned instead of JSON
+  - lowercase `patch`
+  - redirects
   - `ECONNREFUSED`, DNS, TLS and timeout errors
-- **Safe by default**:
-  - It runs in development only. In production the dashboard always returns 404.
-  - The dashboard is locked with a random token that is printed only in your terminal. `next dev` is reachable from your whole network, so without the token anyone on the same Wi‑Fi could read your requests.
-  - The dashboard shows real values, but only to whoever has the token. Everything that leaves the machine easily is masked by default: **terminal output**, `onEntry`, the default HAR export and **Copy redacted**. Masking covers credential headers (`Authorization`, cookies, `*-api-key`, `*token*`…), sensitive query params, `user:pass@` in URLs, `Location` headers, and fields like `password`, `access_token` and `client_secret` in JSON and form bodies (request *and* response). Set `redact: false` to see real values in the terminal too.
-  - Terminal output is sanitized, so a malicious API can't inject escape sequences into your terminal.
+- **Dashboard** at `/fetch-inspector`:
+  - filters and keyboard navigation
+  - Pause / Resume
+  - Hide secrets (for screen sharing)
+  - dark mode
+  - **Export HAR**, sanitized or with secrets, which you can drop into Chrome DevTools
+- **Development only.** It does nothing in production unless you opt in, and the dashboard is always 404 there.
+- **Zero dependencies.** Works with Next.js 13.4 → 16, Turbopack and webpack, Node.js and Edge.
 
-Works with the App Router, Turbopack (the default) and `--webpack`, and with any library built on `fetch`. Zero dependencies.
+## Quick start
 
-```
-┌ fetch POST http://api.local/orders  422 Unprocessable Entity  4.9ms
-│ from app/api/checkout/route.ts:6:21
-│ ⚠ Body is JSON but Content-Type is "text/plain;charset=UTF-8". Add headers: { 'Content-Type': 'application/json' }.
-│ Request headers
-│   content-type: text/plain;charset=UTF-8
-│ Request body
-│   { "item": "book" }
-│ Response body
-│   { "error": "expected application/json" }
-│ cURL
-│   curl 'http://api.local/orders' \
-│     -H 'content-type: text/plain;charset=UTF-8' \
-│     --data-raw '{"item":"book"}'
-└
-┌ fetch GET http://api.local/users  200  1.4ms
-│ from app/page.tsx:4:21
-│ ⚡ served by the Next.js cache — no network request was made
-```
-
-![Dashboard](./docs-overview.png)
-
-## Install
+**1. Install**
 
 ```bash
 npm i -D next-fetch-inspector
 ```
 
-### 1. Hook it in `instrumentation.ts`
-
-Put this file at the project root, or in `src/` if you use a `src` folder:
+**2. Add `instrumentation.ts`** at the project root (or in `src/`):
 
 ```ts
 // instrumentation.ts
@@ -63,36 +82,65 @@ export async function register() {
 }
 ```
 
-That's enough to get the terminal logs.
+Run `next dev`. Every server-side fetch is now printed in your terminal.
 
-### 2. (Optional) Add the dashboard
+**3. (Optional) Add the dashboard**
 
 ```ts
 // app/fetch-inspector/route.ts
 export { GET, POST } from 'next-fetch-inspector/route'
 ```
 
-When `next dev` starts, the terminal prints a link like this:
+The terminal prints a private link when `next dev` starts:
 
 ```
 ▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector?token=28a4…
 ```
 
-Open that link once. The token is swapped for an `HttpOnly; SameSite=Strict` cookie and removed from the address bar. After that, plain `/fetch-inspector` works. The token is saved in `.next/cache/next-fetch-inspector/token`, so it survives restarts. Delete that file to rotate it.
+Open it once. The token is swapped for a cookie, and after that `/fetch-inspector` just works. → [Full getting-started guide](./docs/getting-started.md)
 
-Keyboard: `/` to filter, `↑`/`↓` or `j`/`k` to move.
+## Screenshots
 
-**Pause / Resume** stops and restarts *recording*. Your requests keep running normally while paused; they just aren't captured. While paused, the dashboard shows a yellow bar, and the terminal prints a line when you pause and when you resume. The pause lasts until you resume or restart `next dev`.
+**Terminal.** Every request with its source, warnings, bodies and cURL:
 
-> Don't use a folder name that starts with `_`. Next.js treats `_folders` as private, so they don't create routes.
->
-> Don't add `export const dynamic = 'force-dynamic'`. It isn't needed, and Next.js 16 rejects it when `cacheComponents` is on.
->
-> Keep this route on the Node.js runtime (the default). It shares memory with the interceptor.
+![Terminal output of next-fetch-inspector showing a 415 error with a Content-Type warning, a Next.js cache hit, and ECONNREFUSED with a hint](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/terminal.png)
 
-## Options
+**Copy cURL.** The real request, ready for the backend developer:
 
-Call `install()` yourself instead of importing `/register`:
+![Dashboard cURL tab with Copy cURL and Copy redacted buttons](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-curl.png)
+
+**Errors with hints:**
+
+![Dashboard overview of a failed fetch with a connection refused hint](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-error.png)
+
+<details>
+<summary>More screenshots: response viewer, Hide secrets, Pause, dark mode, locked page</summary>
+
+![Response tab showing a 404 JSON body](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-response.png)
+![Hide secrets mode masking Authorization and API key headers](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-hide-secrets.png)
+![Paused recording banner](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-paused.png)
+![Dark mode dashboard](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-dark.png)
+![Locked dashboard without the token](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/locked.png)
+
+</details>
+
+## How it compares
+
+| | next-fetch-inspector | Next.js `logging.fetches` | `next dev --inspect` | next-fetch-har | next-axios-network |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Works with the App Router | ✅ | ✅ | ✅ | ❌ wraps `_app` (Pages Router) | — |
+| Native `fetch` | ✅ | ✅ | ✅ | ✅ | ❌ axios only |
+| Request / response headers & bodies | ✅ | ❌ | ❌ | ✅ | ✅ |
+| Copy as cURL | ✅ | ❌ | ❌ | — | — |
+| Shows file:line of the call | ✅ | ❌ | ❌ | — | — |
+| Detects Next.js cache hits | ✅ | ✅ | ❌ | — | — |
+| Hints for common mistakes | ✅ | ❌ | ❌ | — | — |
+| HAR export | ✅ | ❌ | ❌ | ✅ | — |
+| Setup | `instrumentation.ts` | `next.config` | CLI flag | wrap `_app` | webpack plugin + extra process |
+
+"—" means not documented by that project. Check its README for the current state.
+
+## Configuration
 
 ```ts
 // instrumentation.ts
@@ -100,69 +148,76 @@ export async function register() {
   if (process.env.NODE_ENV === 'development') {
     const { install } = await import('next-fetch-inspector')
     install({
-      log: 'summary',                 // 'full' | 'summary' | 'curl' | false
-      ignore: ['/health', /sentry\.io/],      // added to the built-in Next.js ignores
-      redactHeaders: ['x-tenant-secret'],       // added to the built-in patterns
-      redactBodyKeys: [/^ssn$/i, 'iban'],       // JSON / form fields in bodies
-      redactQueryParams: ['sid'],
-      // redact: false,                         // real values in the terminal / onEntry too
-      maxBodySize: 200_000,           // chars captured per body (default 100k)
-      maxLogBodySize: 3_000,          // chars printed in the terminal (default 1.5k)
-      maxEntries: 100,                // kept in memory for the dashboard (default 50)
-      bodyTimeoutMs: 5_000,           // stop reading streaming bodies after this long
-      onEntry: (entry) => { /* send it anywhere */ },
+      log: 'summary',                 // 'full' (default) | 'summary' | 'curl' | false
+      maxEntries: 50,                 // requests kept in memory (default 50)
+      ignore: ['/health'],            // added to the built-in Next.js ignores
+      redactBodyKeys: ['iban'],       // extra secret field names (terminal & shared exports)
     })
   }
 }
 ```
 
-| Env var | Effect |
+Every option, the environment variables, and the TypeScript types: → [docs/configuration.md](./docs/configuration.md)
+
+## Is it safe?
+
+Yes, by design. It was built and reviewed with security first:
+
+- **Development only.** `register` does nothing when `NODE_ENV=production`, and the dashboard route is **always 404** in production.
+- **Token-locked dashboard.** `next dev` listens on your whole network, so the dashboard needs a random 192-bit token. The token is printed only in your terminal and then stored as an `HttpOnly; SameSite=Strict` cookie.
+- **Real values only where you need them.** The dashboard and "Copy cURL" show real tokens, like your browser's Network tab. The terminal, `onEntry`, the default HAR export and "Copy redacted" mask secrets.
+- **Hardened.** CSP with a per-response nonce, no `innerHTML`, terminal escape-sequence sanitizing, shell-safe cURL quoting.
+
+Details: [SECURITY.md](./SECURITY.md) · the full review with every finding and its regression test: [docs/security-review.md](./docs/security-review.md)
+
+## FAQ
+
+**Why don't I see my server-side fetch requests in Chrome DevTools?**
+Server Components, Route Handlers and Server Actions run in Node.js on the server. The browser only receives the result. next-fetch-inspector records those requests on the server and shows them in your terminal and a local dashboard.
+
+**How do I log the full request and response of `fetch` in Next.js?**
+Install `next-fetch-inspector` as a dev dependency and import `next-fetch-inspector/register` from `instrumentation.ts` in development. Every server-side `fetch` is then printed with headers, bodies and a cURL command.
+
+**How do I get a cURL command for a fetch made by my Next.js server?**
+Open the dashboard, select the request, and click **Copy cURL**. It contains the exact URL, headers (including `Authorization`) and body that were sent.
+
+**Is the response served from the Next.js cache or from the network?**
+The inspector tells you. Cache hits are marked `⚡ served by the Next.js cache — no network request was made`.
+
+**Does it work in production?**
+No, by default. It is meant for `next dev`. `allowInProduction: true` enables terminal logging and `onEntry` in production, but the dashboard stays 404.
+
+**Does it work with axios?**
+It records `fetch`. axios works when you use its `fetch` adapter (`adapter: 'fetch'`).
+
+**Does it slow my app down?**
+Responses are cloned and read in the background, so your code never waits. Bodies are capped (`maxBodySize`), and only the last 50 requests are kept.
+
+More: [docs/faq.md](./docs/faq.md)
+
+## Documentation
+
+| Guide | What's inside |
 | --- | --- |
-| `NEXT_FETCH_INSPECTOR=off` | disable without touching code |
-| `NEXT_FETCH_INSPECTOR_LOG=summary` | `full` (default), `summary`, `curl` or `off` |
-| `NEXT_FETCH_INSPECTOR_TOKEN=…` | use a fixed dashboard token instead of a random one |
+| [Getting started](./docs/getting-started.md) | Install, `instrumentation.ts`, dashboard, first request |
+| [Configuration](./docs/configuration.md) | Every option, env vars, TypeScript types |
+| [Dashboard](./docs/dashboard.md) | Tabs, Copy cURL vs Copy redacted, HAR, Pause, keyboard |
+| [How it works](./docs/how-it-works.md) | Fetch wrapping, cache detection, source maps |
+| [Testing](./docs/testing.md) | 33 automated tests, end-to-end checks, how to run them |
+| [Security review](./docs/security-review.md) | Threat model, every finding, how it was fixed and tested |
+| [FAQ](./docs/faq.md) | Common questions and troubleshooting |
+| [Changelog](./CHANGELOG.md) | Release history |
+| [العربية](./README.ar.md) | شرح بالعربي |
 
-The dashboard polls every second. To keep those requests out of the terminal, add this to `next.config`:
-`logging: { incomingRequests: { ignore: [/\/fetch-inspector/] } }`.
-
-With `summary` you get one block per request: status, time, source, warnings. `curl` adds the cURL command.
-
-## How it works
-
-- `register()` in `instrumentation.ts` runs once, before your app handles requests. The inspector wraps `globalThis.fetch` in a `Proxy`.
-- Next.js patches `fetch` too, for caching and dedupe. The inspector stays the **outermost** wrapper: an accessor on `globalThis.fetch` re-wraps whatever gets assigned. An `AsyncLocalStorage` marker makes sure every call is recorded once. If the real network fetch never runs under that marker, the call was served by **Next.js' cache**.
-- The response is `clone()`d and read in the background, up to `maxBodySize`, so your code isn't slowed down. Binary and `text/event-stream` responses are not read.
-- "Called from" comes from the stack trace. Under Turbopack it is resolved through the chunk's source map to `file:line:col` in your source. Under `--webpack` you get the file without a line number.
-
-## Security
-
-See [SECURITY.md](./SECURITY.md) for the threat model. In short:
-
-- **Dev only.** `register` does nothing when `NODE_ENV=production`, and the dashboard route is always 404 there, even with `allowInProduction`.
-- **Real values stay in the dashboard.** "Copy cURL" and "Export HAR (with secrets)" contain live tokens on purpose, so a request can be reproduced exactly. Use "Copy redacted", the default HAR, or "Hide secrets" for public places and screen shares.
-- **Masking works on names**, so a secret in a field called `data` won't be caught. Add your own names with `redactHeaders`, `redactQueryParams` and `redactBodyKeys`.
-- **Don't run `next dev` on a public server.** The token protects the dashboard, but your dev server exposes much more than this tool does.
-
-## Limitations
-
-- Only `fetch` is recorded. `axios`, `got` or `node:http` requests are not, unless they use `fetch` underneath (for example axios with the `fetch` adapter).
-- The dashboard keeps data in memory for the current dev server process. Restarting `next dev` clears it.
-- Edge runtime: requests are logged to the terminal, but the dashboard route only sees requests from its own runtime.
-- Request bodies that are `ReadableStream`s show as `<stream>`. Reading them would consume them.
-- A `fetch` started *while another recorded fetch is still in flight in the same async context* is counted as part of it. For example, a token-refresh call made from inside a custom fetch wrapper won't get its own row.
-- Duration is the time until the response headers arrive, not until the body finishes.
-- Request bodies bigger than `maxBodySize` are cut. You get a warning, and the copied cURL starts with a `# ⚠ … body was cut` comment so nobody replays half a body by accident.
-- With `allowInProduction`, requests are logged, sent to `onEntry`, and kept in memory (`getEntries()`), but the dashboard route stays 404 in production.
+**Playground:** [AhmedNnasser11/next-fetch-inspector-playground](https://github.com/AhmedNnasser11/next-fetch-inspector-playground). A Next.js 16 app with a CRUD mock API and 21 success and error scenarios to try every feature.
 
 ## Requirements
 
-Next.js ≥ 13.4 (App Router + `instrumentation.ts`), Node ≥ 20.9. **Node ≥ 20.16 is recommended**: older versions lack `process.getBuiltinModule`, so "Called from" source locations and the saved dashboard token are unavailable (the token then changes on every restart). Tested with Next.js 16.4 on Turbopack and webpack.
+- Next.js ≥ 13.4 (App Router + `instrumentation.ts`). Tested on **Next.js 16.4** with Turbopack and `--webpack`.
+- Node.js ≥ 20.9. **≥ 20.16 recommended**, for source locations and a dashboard token that survives restarts.
 
-## Contributing
+## Credits
 
-```bash
-npm test                     # node:test, no deps
-cd examples/basic && npm i && npm run mock & npm run dev
-```
+Built by [Ahmed Nasser](https://github.com/AhmedNnasser11) with **Claude Opus 5.5** (Anthropic): design, implementation, security review and tests.
 
-MIT License
+Contributions welcome. Run `npm test` before opening a PR. MIT License.

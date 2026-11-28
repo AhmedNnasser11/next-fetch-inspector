@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 docs
+- Full documentation in `docs/`: getting started, configuration, dashboard, how it works, testing, security review, FAQ, with screenshots.
+- `llms.txt`, package metadata, and a link to the playground repo.
+
 ## 0.3.1: final review
 
 **Security**

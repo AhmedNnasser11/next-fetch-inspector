@@ -1,29 +1,30 @@
 <div dir="rtl">
 
-# next-fetch-inspector
+# next-fetch-inspector: الـ Network tab بتاع السيرفر في Next.js
 
-**Network tab لكل `fetch()` بيحصل على السيرفر في Next.js.**
+**next-fetch-inspector باكدج للـ development بس، بتوريك كل `fetch()` بيعملها السيرفر في مشروع Next.js، بالطلب والرد وأمر cURL جاهز.** ده بيشمل الـ Server Components والـ Route Handlers والـ Server Actions، ودول كلهم مبيظهروش في الـ Network tab بتاع المتصفح.
 
-الـ DevTools بتاعة المتصفح بتشوف بس الـ requests اللي المتصفح نفسه بيعملها. أي `fetch()` جوه Server Component أو Route Handler أو Server Action بيتنفذ في Node.js، فمش هتلاقيه هناك. والـ `logging.fetches` اللي جاية مع Next.js بتطبع الـ URL وحالة الكاش بس، من غير headers ولا body ولا response، ومن غير طريقة تعيد بيها الـ request.
+بتلاقي كل ده في الترمينال وفي dashboard على جهازك. انسخ الـ request كـ cURL وابعته للـ backend dev، وهو يعيد المشكلة عنده في ثانية.
 
-الباكدج دي بتسجل كل request بيتعمل من السيرفر وبتديك:
+![Dashboard](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-warning.png)
 
-- **Log في الترمينال**: الـ method والـ URL والـ status والوقت، والملف والسطر اللي عمل الـ request، والـ headers والـ body للطلب والرد، وأمر **cURL** جاهز تنسخه وتشغله.
-- **Dashboard** على `/fetch-inspector`: هو الـ Network tab بتاع السيرفر. بيعرض **القيم الحقيقية** (الـ tokens والـ cookies والـ body)، فزرار **Copy cURL** بيديك الـ request زي ما اتبعت بالظبط، تبعته للـ backend dev وهو يعيد المشكلة عنده. وفيه كمان:
-  - **Copy redacted**: نسخة متخبية تحطها في أي مكان عام
-  - **Hide secrets**: يخبي القيم من الشاشة لو بتعمل screen share
-  - تصدير HAR بطريقتين زي Chrome: متخبي، أو بالقيم الحقيقية
-- **بتفهم كاش Next.js**: بتقولك لو الرد جه من الكاش و**مفيش request راح للشبكة أصلاً**.
-- **تنبيهات للأخطاء المشهورة**:
-  - بتبعت JSON من غير `Content-Type: application/json`، فالـ fetch بيبعته `text/plain`
-  - `fetch('/api/users')` بـ URL نسبي على السيرفر
-  - طلبت JSON ورجعلك HTML
-  - مشاكل الاتصال والـ DNS والشهادات والـ timeout
-- **آمنة**:
-  - شغالة في الـ development بس، والـ dashboard بيرجع 404 في الـ production.
-  - الـ dashboard مقفول بـ token بيظهر في الترمينال بس.
-  - الترمينال بيخبي الأسرار افتراضياً، زي `Authorization` و`password` و`access_token`، لأن اللي بيتكتب فيه بيوصل لأماكن كتير زي الـ CI والـ screen share. لو عايز القيم الحقيقية فيه كمان، استخدم `redact: false`.
-  - الترمينال محمي من escape sequences ممكن تيجي من API مش مضمون.
+**جربها في دقيقة:** [الـ Playground](https://github.com/AhmedNnasser11/next-fetch-inspector-playground). مشروع Next.js 16 جاهز، فيه API وهمي و21 زرار GET / POST / PUT / PATCH / DELETE، منهم حالات نجاح وحالات خطأ.
+
+## المشكلة
+
+الـ `fetch()` اللي في الـ Server Component بيتنفذ في Node.js مش في المتصفح، فالـ DevTools مبيشوفوش. والـ `logging.fetches` اللي جاية مع Next.js بتطبع الـ URL بس.
+
+## المميزات
+
+- كل request على السيرفر بالـ headers والـ body، للطلب والرد.
+- **الملف والسطر** اللي عمل الـ request، زي `app/page.tsx:9:23`.
+- **Copy cURL** بالـ tokens الحقيقية، عشان الـ request يتعاد زي ما هو بالظبط.
+- **Copy redacted** نسخة متخبية تحطها في أي مكان عام.
+- بتقولك لو الرد جه من **كاش Next.js**.
+- تنبيهات للأخطاء المشهورة: نسيان الـ Content-Type، والـ URL النسبي، والـ HTML بدل JSON، و`patch` الـ lowercase، والـ ECONNREFUSED، والـ timeout.
+- Dashboard فيه فلترة وPause/Resume وHide secrets وdark mode، وتصدير HAR بطريقتين: متخبي أو بالقيم الحقيقية.
+- شغالة في الـ dev بس، والـ dashboard بيرجع 404 في الـ production دايماً.
+- من غير أي dependencies.
 
 ## التركيب
 
@@ -31,7 +32,7 @@
 npm i -D next-fetch-inspector
 ```
 
-**1. في `instrumentation.ts`** (في روت المشروع، أو جوه `src/`):
+**1. في `instrumentation.ts`:**
 
 ```ts
 export async function register() {
@@ -48,31 +49,38 @@ export async function register() {
 export { GET, POST } from 'next-fetch-inspector/route'
 ```
 
-أول ما `next dev` يشتغل، هيطبعلك في الترمينال لينك فيه token، كده:
+أول ما `next dev` يشتغل، هيطبعلك لينك فيه token. افتحه مرة واحدة، وبعد كده `/fetch-inspector` هيفتح عادي. الـ token ده عشان `next dev` بيبقى مفتوح لكل الشبكة، فمن غيره أي حد معاك على نفس الـ Wi‑Fi يقدر يشوف الـ requests بتاعتك.
 
-```
-▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector?token=…
-```
+> متسميش الفولدر بحاجة بتبدأ بـ `_`، ومتضيفش `export const dynamic`.
 
-افتحه مرة واحدة، وبعد كده `/fetch-inspector` هيفتح عادي. الـ token ده موجود عشان `next dev` بيبقى مفتوح لكل الشبكة، فمن غيره أي حد معاك على نفس الـ Wi‑Fi يقدر يشوف الـ requests بتاعتك. التفاصيل في [SECURITY.md](./SECURITY.md).
+## الترمينال
 
-> متسميش الفولدر بحاجة بتبدأ بـ `_`، لأن Next.js بيعتبره private ومش هيعمله route.
->
-> متضيفش `export const dynamic = 'force-dynamic'`. مش محتاجه، وNext.js 16 بيرفضه لو `cacheComponents` شغال.
+![Terminal](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/terminal.png)
 
-**Pause / Resume:** بيوقفوا التسجيل ويرجعوه. الـ requests نفسها بتفضل شغالة عادي، بس مبتتسجلش. ولما يكون واقف، هتلاقي شريط أصفر في الـ dashboard وسطر في الترمينال.
+## Copy cURL
 
-## الإعدادات
+![cURL](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-curl.png)
 
-بدل الـ import العادي، استخدم `install()`:
+## الأمان
 
-```ts
-const { install } = await import('next-fetch-inspector')
-install({ log: 'summary', ignore: ['/health'], redactBodyKeys: ['iban'] })
-```
+- الـ dashboard بيعرض القيم الحقيقية زي الـ Network tab، بس لصاحب الـ token لوحده.
+- الترمينال وتصدير الـ HAR العادي و"Copy redacted" بيخبوا الأسرار.
+- مراجعة الأمان كاملة، بكل مشكلة لقيناها وإزاي اتصلحت واتعملها تست: [docs/security-review.md](./docs/security-review.md).
 
-أو من غير ما تلمس الكود: `NEXT_FETCH_INSPECTOR_LOG=summary` أو `NEXT_FETCH_INSPECTOR=off`.
+## Pause / Resume
 
-باقي التفاصيل في [README.md](./README.md).
+بيوقفوا التسجيل ويرجعوه. الـ requests نفسها بتفضل شغالة عادي، بس مبتتسجلش. ولما يكون واقف، هتلاقي شريط أصفر في الـ dashboard وسطر في الترمينال.
+
+## الذاكرة
+
+الأداة بتحتفظ بآخر **50 request** في الذاكرة بس، ومبيتكتبش حاجة على الـ disk. تقدر تغير العدد بـ `install({ maxEntries: 100 })`.
+
+## الشرح الكامل
+
+[البداية](./docs/getting-started.md) · [الإعدادات](./docs/configuration.md) · [الـ Dashboard](./docs/dashboard.md) · [إزاي بتشتغل](./docs/how-it-works.md) · [التستات](./docs/testing.md) · [الأمان](./docs/security-review.md) · [أسئلة شائعة](./docs/faq.md)
+
+## Credits
+
+عملها [Ahmed Nasser](https://github.com/AhmedNnasser11) باستخدام **Claude Opus 5.5** من Anthropic: التصميم والكود ومراجعة الأمان والتستات.
 
 </div>

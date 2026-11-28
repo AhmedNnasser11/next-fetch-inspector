@@ -1,9 +1,42 @@
 {
   "name": "next-fetch-inspector",
   "version": "0.3.1",
-  "description": "A Network tab for server-side fetch() in Next.js: logs request, response and a ready-to-run cURL for every fetch in Server Components, Route Handlers and Server Actions. Dev only.",
-  "type": "module",
+  "description": "A Network tab for server-side fetch() in Next.js: see the request, response and a ready-to-run cURL for every fetch in Server Components, Route Handlers and Server Actions. Dev only, zero dependencies.",
+  "keywords": [
+    "nextjs",
+    "next.js",
+    "next",
+    "fetch",
+    "debug",
+    "debugging",
+    "network-tab",
+    "server-side-fetch",
+    "curl",
+    "copy-as-curl",
+    "server-components",
+    "react-server-components",
+    "route-handlers",
+    "server-actions",
+    "app-router",
+    "instrumentation",
+    "devtools",
+    "har",
+    "http-logger",
+    "request-logger",
+    "api-debugging",
+    "turbopack"
+  ],
+  "homepage": "https://github.com/AhmedNnasser11/next-fetch-inspector#readme",
+  "bugs": {
+    "url": "https://github.com/AhmedNnasser11/next-fetch-inspector/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AhmedNnasser11/next-fetch-inspector.git"
+  },
   "license": "MIT",
+  "author": "Ahmed Nasser (https://github.com/AhmedNnasser11)",
+  "type": "module",
   "sideEffects": [
     "./src/register.js"
   ],
@@ -28,24 +61,13 @@
     "README.ar.md",
     "SECURITY.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "llms.txt",
+    "docs/*.md"
   ],
   "scripts": {
     "test": "node --test test/*.test.js"
   },
-  "keywords": [
-    "nextjs",
-    "next",
-    "fetch",
-    "debug",
-    "network",
-    "curl",
-    "server-components",
-    "route-handlers",
-    "server-actions",
-    "devtools",
-    "har"
-  ],
   "peerDependencies": {
     "next": ">=13.4"
   },
