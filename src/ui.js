@@ -53,7 +53,9 @@ export const html = String.raw`<!doctype html>
   </select>
   <button id="pause">Pause</button>
   <button id="clear">Clear</button>
-  <button id="har" title="Download a HAR file — drag it into Chrome DevTools › Network">Export HAR</button>
+  <button id="secrets" title="Mask tokens, cookies and passwords on screen (e.g. while screen sharing)">Hide secrets</button>
+  <button id="har" title="HAR with secrets masked — safe to attach to an issue. Drag it into Chrome DevTools › Network.">Export HAR</button>
+  <button id="harRaw" title="HAR with real tokens and cookies — for your own use">Export HAR (with secrets)</button>
   <span class="count" id="count"></span>
 </header>
 <main>
@@ -68,6 +70,8 @@ export const html = String.raw`<!doctype html>
 (function(){
   var base = location.pathname;
   var entries = [], selected = null, tab = 'overview', paused = false, dataVersion = '';
+  var hideSecrets = false;
+  try { hideSecrets = localStorage.getItem('nfi.hideSecrets') === '1'; } catch(_) {}
   var $ = function(id){ return document.getElementById(id); };
   function el(tag, attrs, kids){
     var n = document.createElement(tag);
@@ -104,9 +108,10 @@ export const html = String.raw`<!doctype html>
     $('empty').style.display = entries.length ? 'none' : '';
     $('count').textContent = shown.length + ' / ' + entries.length + ' requests';
   }
-  function copyBtn(text){
-    var b = el('button', { 'class': 'copy', text: 'Copy' });
-    b.addEventListener('click', function(){ navigator.clipboard.writeText(text).then(function(){ b.textContent = 'Copied ✓'; setTimeout(function(){ b.textContent = 'Copy'; }, 1200); }); });
+  function copyBtn(text, label){
+    label = label || 'Copy';
+    var b = el('button', { 'class': 'copy', text: label });
+    b.addEventListener('click', function(){ navigator.clipboard.writeText(text).then(function(){ b.textContent = 'Copied ✓'; setTimeout(function(){ b.textContent = label; }, 1200); }); });
     return b;
   }
   function kv(obj){
@@ -122,6 +127,12 @@ export const html = String.raw`<!doctype html>
     var t = b.text;
     if (b.kind === 'json' && !b.truncated) { try { t = JSON.stringify(JSON.parse(t), null, 2); } catch(_){} }
     return t + (b.truncated ? '\n… (truncated' + (b.note ? ': ' + b.note : '') + ')' : '');
+  }
+  function curlBlock(e){
+    var wrap = el('div');
+    var h = el('h3', null, ['cURL' + (e.redacted ? ' (secrets hidden)' : ''), el('span', null, [copyBtn(e.curl, 'Copy cURL'), ' ', e.redacted ? null : copyBtn(e.curlRedacted, 'Copy redacted')])]);
+    wrap.appendChild(h); wrap.appendChild(el('pre', { text: e.curl }));
+    return wrap;
   }
   function section(title, text, copy){
     return [el('h3', null, [title, copy ? copyBtn(copy) : null]), el('pre', { text: text })];
@@ -147,7 +158,7 @@ export const html = String.raw`<!doctype html>
       if (e.response && e.response.redirected) o['Final URL'] = e.response.url || '';
       if (e.error) { o['Error'] = e.error.name + ': ' + e.error.message; if (e.error.cause) o['Cause'] = e.error.cause; }
       p.appendChild(kv(o));
-      section('cURL', e.curl, e.curl).forEach(function(n){ p.appendChild(n); });
+      p.appendChild(curlBlock(e));
     } else if (tab === 'request') {
       p.appendChild(el('h3', { text: 'Headers' })); p.appendChild(kv(e.request.headers));
       var rb = bodyText(e.request.body);
@@ -158,14 +169,15 @@ export const html = String.raw`<!doctype html>
       var sb = bodyText(e.response.body);
       if (sb != null) section('Body', sb, sb).forEach(function(n){ p.appendChild(n); });
     } else if (tab === 'curl') {
-      section('cURL (bash)', e.curl, e.curl).forEach(function(n){ p.appendChild(n); });
-      p.appendChild(el('p', { 'class': 'mut', text: 'Secrets show as [REDACTED]. Pass { redact: false } to install() if you need the real values locally.' }));
+      p.appendChild(curlBlock(e));
+      p.appendChild(el('p', { 'class': 'mut', text: 'Copy cURL = exactly what was sent, tokens included, so the backend can reproduce it. Copy redacted = secrets masked, for public places.' }));
     } else if (tab === 'fetch') {
       section('fetch()', e.fetchSnippet, e.fetchSnippet).forEach(function(n){ p.appendChild(n); });
     }
   }
   function load(){
-    fetch(base + '?format=json&v=' + encodeURIComponent(dataVersion), { cache: 'no-store' }).then(function(r){
+    $('secrets').textContent = hideSecrets ? 'Show secrets' : 'Hide secrets';
+    fetch(base + '?format=json&v=' + encodeURIComponent(dataVersion) + (hideSecrets ? '&redacted=1' : ''), { cache: 'no-store' }).then(function(r){
       if (r.status === 401) { location.reload(); throw new Error('locked'); }
       return r.json();
     }).then(function(d){
@@ -182,6 +194,12 @@ export const html = String.raw`<!doctype html>
   $('clear').addEventListener('click', function(){ selected = null; post('clear'); });
   $('pause').addEventListener('click', function(){ post(paused ? 'resume' : 'pause'); });
   $('har').addEventListener('click', function(){ location.href = base + '?format=har'; });
+  $('harRaw').addEventListener('click', function(){ location.href = base + '?format=har&sensitive=1'; });
+  $('secrets').addEventListener('click', function(){
+    hideSecrets = !hideSecrets; dataVersion = '';
+    try { localStorage.setItem('nfi.hideSecrets', hideSecrets ? '1' : '0'); } catch(_) {}
+    load();
+  });
   document.addEventListener('keydown', function(ev){
     if (ev.target.tagName === 'INPUT') return;
     var vis = entries.filter(matches).slice().reverse(); var i = vis.findIndex(function(x){ return x.id === selected; });

@@ -7,6 +7,7 @@ export {
   isPaused,
   isInstalled,
   getVersion,
+  viewEntry,
   DEFAULT_IGNORE,
   VERSION,
 } from './core.js'

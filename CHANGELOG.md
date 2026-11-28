@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0: real values in the dashboard
+
+- The dashboard shows requests **exactly as sent**, tokens and cookies included, like the browser's Network tab. **Copy cURL** reproduces the request 1:1 for the backend developer.
+- New **Copy redacted** button, **Hide secrets** toggle (for screen sharing), and two HAR exports like Chrome: sanitized (default) and **with secrets**.
+- Terminal output and `onEntry` stay masked by default. `redact: false` shows real values there too.
+- Data is stored raw and masked when shown (`getEntries({ redacted })`, `viewEntry()`).
+
 ## 0.2.0: security review
 
 **Security**

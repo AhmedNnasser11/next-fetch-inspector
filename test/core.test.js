@@ -56,7 +56,14 @@ test('captures request, response, curl and leaves the response usable', async ()
   const data = await res.json() // caller still gets the body
   assert.equal(data.method, 'POST')
   await wait(30)
-  const [e] = getEntries()
+  const [e] = getEntries({ redacted: true })
+  const [raw] = getEntries() // dashboard default: the real values, like the Network tab
+  assert.match(raw.request.url, /token=s3cret&page=2/)
+  assert.equal(raw.request.headers.authorization, 'Bearer xyz')
+  assert.match(raw.curl, /-H 'authorization: Bearer xyz'/)
+  assert.match(raw.curl, /token=s3cret/)
+  assert.doesNotMatch(raw.curlRedacted, /Bearer xyz|s3cret/)
+  assert.equal(raw.response.headers['set-cookie'], 'sid=abc')
   assert.equal(e.request.method, 'POST')
   assert.match(e.request.url, /token=\[REDACTED\]&page=2/)
   assert.equal(e.request.headers.authorization, '[REDACTED]')
@@ -189,7 +196,10 @@ test('SECURITY: secrets in bodies, headers, URLs and Location are redacted', asy
   const form = new URLSearchParams({ username: 'mona', client_secret: 'cs', grant_type: 'password' })
   await fetch(`${base}/oauth`, { method: 'POST', body: form }).then((r) => r.text())
   await wait(30)
-  const [creds, login, oauth] = getEntries()
+  const [creds, login, oauth] = getEntries({ redacted: true })
+  const [, rawLogin] = getEntries()
+  assert.equal(JSON.parse(rawLogin.request.body.text).password, 'hunter2')
+  assert.match(rawLogin.curl, /hunter2/)
   assert.doesNotMatch(creds.request.url, /pa55/)
   assert.match(creds.request.url, /\[REDACTED\]@/)
   assert.match(login.request.url, /key=\[REDACTED\]&page=2/)
@@ -217,7 +227,8 @@ test('SECURITY: response bodies are redacted; truncated JSON uses a fallback', a
     await fetch(`${u}/t`).then((r) => r.text())
     await fetch(`${u}/big`).then((r) => r.text()) // > maxBodySize (1000) -> truncated
     await wait(50)
-    const [a, b] = getEntries()
+    const [a, b] = getEntries({ redacted: true })
+    assert.match(getEntries()[0].response.body.text, /tok_live/) // real value in the dashboard
     assert.doesNotMatch(a.response.body.text, /tok_live/)
     assert.match(a.response.body.text, /"user":"mona"/)
     assert.equal(a.response.headers.location, '/cb?access_token=[REDACTED]')
@@ -226,6 +237,46 @@ test('SECURITY: response bodies are redacted; truncated JSON uses a fallback', a
   } finally {
     srv.close()
   }
+})
+
+test('terminal + onEntry get the redacted view; redact:false shows real values there too', async () => {
+  const seen = []
+  const logs = []
+  const origLog = console.log
+  console.log = (...a) => logs.push(a.join(' '))
+  try {
+    install({ log: 'full', onEntry: (e) => seen.push(e) })
+    await fetch(`${base}/p`, { headers: { Authorization: 'Bearer live-123' } }).then((r) => r.text())
+    await wait(30)
+    install({ redact: false })
+    await fetch(`${base}/p`, { headers: { Authorization: 'Bearer live-456' } }).then((r) => r.text())
+    await wait(30)
+  } finally {
+    console.log = origLog
+    install({ log: false, onEntry: undefined, redact: true })
+  }
+  assert.equal(seen[0].request.headers.authorization, '[REDACTED]')
+  assert.ok(!logs[0].includes('live-123'))
+  assert.equal(seen[1].request.headers.authorization, 'Bearer live-456')
+  assert.ok(logs[1].includes('live-456'))
+  // the redacted view still masks with redact:false (used by sanitized HAR / Hide secrets)
+  install({ redact: false })
+  assert.equal(getEntries({ redacted: true })[1].request.headers.authorization, '[REDACTED]')
+  install({ redact: true })
+})
+
+test('dashboard: real values by default, ?redacted=1 masks, HAR sanitized unless sensitive=1', async () => {
+  await fetch(`${base}/p?api_key=K1`, { headers: { Authorization: 'Bearer live-789' } }).then((r) => r.text())
+  await wait(30)
+  const real = await (await GET(authed('http://localhost/fetch-inspector?format=json'))).json()
+  assert.equal(real.entries[0].request.headers.authorization, 'Bearer live-789')
+  const hidden = await (await GET(authed('http://localhost/fetch-inspector?format=json&redacted=1'))).json()
+  assert.equal(hidden.entries[0].request.headers.authorization, '[REDACTED]')
+  const harRes = await GET(authed('http://localhost/fetch-inspector?format=har'))
+  assert.doesNotMatch(await harRes.text(), /live-789|K1/)
+  const rawHar = await GET(authed('http://localhost/fetch-inspector?format=har&sensitive=1'))
+  assert.match(rawHar.headers.get('content-disposition'), /with-secrets\.har/)
+  assert.match(await rawHar.text(), /live-789/)
 })
 
 test('SECURITY: cURL never contains an unquoted, attacker-controlled method', () => {

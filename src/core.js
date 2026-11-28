@@ -12,7 +12,7 @@ import {
 import { getDashboardToken } from './auth.js'
 import { cleanSource, mapPosition } from './sourcemap.js'
 
-export const VERSION = '0.2.0'
+export const VERSION = '0.3.0'
 
 const STATE_KEY = Symbol.for('next-fetch-inspector.state')
 
@@ -213,7 +213,6 @@ async function inspectedCall(target, thisArg, args) {
   }
 
   const opts = s.options
-  const m = matchers(opts)
   // Capture the stack synchronously — after an await the caller's frames are gone.
   const stack = new Error().stack
   const entry = await buildEntry(s, input, init, String(url), opts, stack).catch(() => null)
@@ -231,8 +230,6 @@ async function inspectedCall(target, thisArg, args) {
       message: String(err?.message || err),
       cause: err?.cause ? String(err.cause?.code || err.cause?.message || err.cause) : undefined,
     }
-    // Error messages can echo the URL (e.g. "Failed to parse URL from …?token=…").
-    entry.error.message = m.url(entry.error.message)
     const hint = errorHint(entry)
     if (hint) entry.warnings.push(hint)
     finish(s, entry)
@@ -250,7 +247,7 @@ async function inspectedCall(target, thisArg, args) {
       ok: response.ok,
       redirected: response.redirected,
       url: undefined,
-      headers: redactHeaders(resHeaders, m.header, m.url),
+      headers: resHeaders,
       body: null,
     }
     const ctype = response.headers.get('content-type')
@@ -264,7 +261,7 @@ async function inspectedCall(target, thisArg, args) {
     const finalUrl = response.url && response.url !== String(url) ? response.url : ''
     if (response.redirected || finalUrl) {
       entry.response.redirected = true
-      entry.response.url = m.url(finalUrl || response.url)
+      entry.response.url = finalUrl || response.url
       entry.warnings.push(`Request was redirected to ${entry.response.url}.`)
     }
     if (response.body && isTextType(ctype) && !ctype?.includes('event-stream')) {
@@ -279,16 +276,13 @@ async function inspectedCall(target, thisArg, args) {
               kind = 'json'
             } catch {}
           }
-          entry.response.body = redactBody(
-            {
-              kind,
-              text,
-              size: Number(response.headers.get('content-length')) || text.length,
-              truncated,
-              ...(timedOut ? { note: `stopped reading after ${opts.bodyTimeoutMs}ms (streaming?)` } : {}),
-            },
-            m.body
-          )
+          entry.response.body = {
+            kind,
+            text,
+            size: Number(response.headers.get('content-length')) || text.length,
+            truncated,
+            ...(timedOut ? { note: `stopped reading after ${opts.bodyTimeoutMs}ms (streaming?)` } : {}),
+          }
         })
         .catch((e) => {
           entry.response.body = { kind: 'unknown', text: `<could not read body: ${e?.message}>`, truncated: false }
@@ -335,14 +329,9 @@ async function buildEntry(state, input, init, url, opts, stack) {
     )
   }
 
-  const m = matchers(opts)
-  const rawHeaders = headersToObject(headers)
-  const request = {
-    method,
-    url: m.url(url),
-    headers: redactHeaders(rawHeaders, m.header, m.url),
-    body: redactBody(body, m.body),
-  }
+  // Stored exactly as sent. Redaction happens when an entry is *shown*
+  // (terminal, onEntry, sanitized HAR) — see viewEntry().
+  const request = { method, url, headers: headersToObject(headers), body }
 
   /** @type {import('./types').FetchEntry} */
   const entry = {
@@ -353,8 +342,8 @@ async function buildEntry(state, input, init, url, opts, stack) {
     source: findSource(stack),
     nextOptions: pickNextOptions(init),
     request,
-    curl: toCurl(request),
-    fetchSnippet: toFetchSnippet(request),
+    curl: undefined, // filled in by viewEntry()
+    fetchSnippet: undefined,
     response: undefined,
     error: undefined,
     warnings,
@@ -403,14 +392,18 @@ function finish(state, entry) {
   entry.finishedAt = Date.now()
   bump(state)
   const { log, onEntry, maxLogBodySize } = state.options
+  if (!log && !onEntry) return
+  // Terminal output and onEntry leave this machine easily (CI logs, screen
+  // shares, log shippers), so they get the redacted view unless redact: false.
+  const view = viewEntry(entry, { redacted: state.options.redact !== false })
   if (log) {
     try {
-      printEntry(entry, { mode: log, maxBody: maxLogBodySize })
+      printEntry(view, { mode: log, maxBody: maxLogBodySize })
     } catch {}
   }
   if (onEntry) {
     try {
-      onEntry(entry)
+      onEntry(view)
     } catch {}
   }
 }
@@ -482,9 +475,65 @@ function stripUndefined(o) {
 
 // ---- store API (used by the dashboard route and by users) ----
 
-/** @returns {import('./types').FetchEntry[]} */
-export function getEntries({ since = 0 } = {}) {
-  return getState().entries.filter((e) => e.id > since)
+const URL_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi
+
+/**
+ * Returns a copy of an entry ready to show. With `redacted: true` secrets in
+ * the URL, headers, bodies, messages and the generated cURL are masked
+ * (always, regardless of the `redact` option). With `redacted: false` you get
+ * the real values — what the dashboard shows, like the browser's Network tab.
+ * Both views always include `curlRedacted`, for sharing in chat/issues.
+ * @returns {import('./types').FetchEntry}
+ */
+export function viewEntry(entry, { redacted = false } = {}) {
+  const opts = getState().options
+  // The redacted view always masks, even with `redact: false`.
+  if (opts.redact === false && !opts.__forced) {
+    Object.defineProperty(opts, '__forced', { value: matchers({ ...opts, redact: true }) })
+  }
+  const m = opts.redact === false ? opts.__forced : matchers(opts)
+  const text = (t) => (typeof t === 'string' ? t.replace(URL_IN_TEXT, (u) => m.url(u)) : t)
+  const masked = {
+    method: entry.request.method,
+    url: m.url(entry.request.url),
+    headers: redactHeaders(entry.request.headers, m.header, m.url),
+    body: redactBody(entry.request.body, m.body),
+  }
+  const curlRedacted = toCurl(masked)
+  if (!redacted) {
+    return {
+      ...entry,
+      curl: toCurl(entry.request),
+      fetchSnippet: toFetchSnippet(entry.request),
+      curlRedacted,
+    }
+  }
+  return {
+    ...entry,
+    request: masked,
+    response: entry.response && {
+      ...entry.response,
+      url: entry.response.url && m.url(entry.response.url),
+      headers: redactHeaders(entry.response.headers, m.header, m.url),
+      body: redactBody(entry.response.body, m.body),
+    },
+    error: entry.error && { ...entry.error, message: text(entry.error.message), cause: text(entry.error.cause) },
+    warnings: entry.warnings.map(text),
+    curl: curlRedacted,
+    fetchSnippet: toFetchSnippet(masked),
+    curlRedacted,
+    redacted: true,
+  }
+}
+
+/**
+ * @param {{ since?: number, redacted?: boolean }} [opts]
+ * @returns {import('./types').FetchEntry[]}
+ */
+export function getEntries({ since = 0, redacted = false } = {}) {
+  return getState()
+    .entries.filter((e) => e.id > since)
+    .map((e) => viewEntry(e, { redacted }))
 }
 
 export function clearEntries() {

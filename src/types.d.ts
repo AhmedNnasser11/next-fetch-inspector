@@ -35,8 +35,13 @@ export interface FetchEntry {
   error?: { name: string; message: string; cause?: string }
   /** Hints about common mistakes (missing Content-Type, relative URL, HTML instead of JSON…) */
   warnings: string[]
+  /** cURL of what was really sent (or masked, in a redacted view) */
   curl: string
+  /** cURL with secrets masked — for sharing in chat / issues */
+  curlRedacted: string
   fetchSnippet: string
+  /** true when this is the redacted view of the entry */
+  redacted?: boolean
   done: boolean
 }
 
@@ -53,7 +58,11 @@ export interface InspectorOptions {
   maxLogBodySize?: number
   /** Stop reading a response body after this long (streams). Default 5000. */
   bodyTimeoutMs?: number
-  /** Master switch for all redaction. Default true. Set false only on a machine nobody else can reach. */
+  /**
+   * Mask secrets in the terminal output and in onEntry. Default true.
+   * The dashboard always shows real values (it is token-protected), and the
+   * sanitized HAR / "Hide secrets" toggle always mask, whatever this says.
+   */
   redact?: boolean
   /** Extra header names to mask (added to the built-in patterns), or false to show all. */
   redactHeaders?: NamePatterns
@@ -63,7 +72,7 @@ export interface InspectorOptions {
   redactBodyKeys?: NamePatterns
   /** URLs to skip (substring or RegExp). Added to the built-in Next.js ignores. */
   ignore?: (string | RegExp)[]
-  /** Record in production too (terminal / onEntry only — the dashboard is always 404 in production). */
+  /** Record in production too (terminal / onEntry only — the dashboard is always 404 in production). Default false. */
   allowInProduction?: boolean
   /** Require the token printed in the terminal to open the dashboard. Default true. */
   dashboardToken?: boolean

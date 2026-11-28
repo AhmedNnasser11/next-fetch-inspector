@@ -1,6 +1,6 @@
 {
   "name": "next-fetch-inspector",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A Network tab for server-side fetch() in Next.js: logs request, response and a ready-to-run cURL for every fetch in Server Components, Route Handlers and Server Actions. Dev only.",
   "type": "module",
   "license": "MIT",

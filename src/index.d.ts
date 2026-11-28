@@ -4,7 +4,9 @@ export type { FetchEntry, InspectorOptions, CapturedBody } from './types'
 export declare const VERSION: string
 export declare function install(options?: InspectorOptions): boolean
 export declare function uninstall(): void
-export declare function getEntries(opts?: { since?: number }): FetchEntry[]
+/** Real values by default; `redacted: true` masks secrets. */
+export declare function getEntries(opts?: { since?: number; redacted?: boolean }): FetchEntry[]
+export declare function viewEntry(entry: FetchEntry, opts?: { redacted?: boolean }): FetchEntry
 export declare function clearEntries(): void
 export declare function setPaused(paused: boolean): void
 export declare function isPaused(): boolean

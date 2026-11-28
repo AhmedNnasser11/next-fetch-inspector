@@ -7,7 +7,7 @@ Browser DevTools only see requests the *browser* makes. Every `fetch()` in a Ser
 `next-fetch-inspector` records each server-side fetch and gives you:
 
 - **Terminal log**: method, URL, status, duration, the file and line that made the call, request/response headers and bodies, and a ready-to-run **cURL** command.
-- **Dashboard** at `/fetch-inspector`: a Network-tab-style list with filters, request/response viewers, copy-as-cURL, copy-as-`fetch()`, and **Export HAR**. You can drag the HAR into Chrome DevTools › Network.
+- **Dashboard** at `/fetch-inspector`: your local Network tab for the server. It shows **real values** (tokens, cookies, bodies), so **Copy cURL** gives the backend developer the exact request to reproduce the bug. It also has filters, request/response viewers, copy-as-`fetch()`, **Copy redacted** for public places, a **Hide secrets** toggle for screen sharing, and two HAR exports like Chrome's: sanitized, or with secrets. You can drag a HAR into Chrome DevTools › Network.
 - **Next.js cache awareness**: it tells you when Next.js answered from its cache and **no network request was made**.
 - **Hints for common mistakes**:
   - JSON body sent without `Content-Type: application/json` (fetch sends `text/plain`)
@@ -17,7 +17,7 @@ Browser DevTools only see requests the *browser* makes. Every `fetch()` in a Ser
 - **Safe by default**:
   - It runs in development only. In production the dashboard always returns 404.
   - The dashboard is locked with a random token that is printed only in your terminal. `next dev` is reachable from your whole network, so without the token anyone on the same Wi‑Fi could read your requests.
-  - Secrets are masked everywhere: logs, dashboard, cURL and HAR. That covers credential headers (`Authorization`, cookies, `*-api-key`, `*token*`…), sensitive query params, `user:pass@` in URLs, `Location` headers, and fields like `password`, `access_token` and `client_secret` in JSON and form bodies (request *and* response).
+  - The dashboard shows real values, but only to whoever has the token. Everything that leaves the machine easily is masked by default: **terminal output**, `onEntry`, the default HAR export and **Copy redacted**. Masking covers credential headers (`Authorization`, cookies, `*-api-key`, `*token*`…), sensitive query params, `user:pass@` in URLs, `Location` headers, and fields like `password`, `access_token` and `client_secret` in JSON and form bodies (request *and* response). Set `redact: false` to see real values in the terminal too.
   - Terminal output is sanitized, so a malicious API can't inject escape sequences into your terminal.
 
 Works with the App Router, Turbopack (the default) and `--webpack`, and with any library built on `fetch`. Zero dependencies.
@@ -100,7 +100,7 @@ export async function register() {
       redactHeaders: ['x-tenant-secret'],       // added to the built-in patterns
       redactBodyKeys: [/^ssn$/i, 'iban'],       // JSON / form fields in bodies
       redactQueryParams: ['sid'],
-      // redact: false,                         // show everything — only on a machine nobody else can reach
+      // redact: false,                         // real values in the terminal / onEntry too
       maxBodySize: 200_000,           // chars captured per body (default 100k)
       maxLogBodySize: 3_000,          // chars printed in the terminal (default 1.5k)
       maxEntries: 500,                // kept for the dashboard (default 200)
@@ -134,7 +134,8 @@ With `summary` you get one block per request: status, time, source, warnings. `c
 See [SECURITY.md](./SECURITY.md) for the threat model. In short:
 
 - **Dev only.** `register` does nothing when `NODE_ENV=production`, and the dashboard route is always 404 there, even with `allowInProduction`.
-- **Treat captured data like logs.** Redaction works on names, so a secret in a field called `data` won't be caught. Add your own names with `redactHeaders`, `redactQueryParams` and `redactBodyKeys`. Be careful before sharing a HAR or a screenshot.
+- **Real values stay in the dashboard.** "Copy cURL" and "Export HAR (with secrets)" contain live tokens on purpose, so a request can be reproduced exactly. Use "Copy redacted", the default HAR, or "Hide secrets" for public places and screen shares.
+- **Masking works on names**, so a secret in a field called `data` won't be caught. Add your own names with `redactHeaders`, `redactQueryParams` and `redactBodyKeys`.
 - **Don't run `next dev` on a public server.** The token protects the dashboard, but your dev server exposes much more than this tool does.
 
 ## Limitations

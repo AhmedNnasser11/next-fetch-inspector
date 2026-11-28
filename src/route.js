@@ -81,14 +81,27 @@ export async function GET(request) {
     const version = getVersion()
     // Only send data when something changed — the page polls every second.
     if (url.searchParams.get('v') === String(version)) return json({ unchanged: true, version })
-    return json({ version: VERSION, dataVersion: version, installed: isInstalled(), paused: isPaused(), entries: getEntries() })
+    // Real values by default — the dashboard is your local Network tab.
+    // ?redacted=1 masks secrets (the "Hide secrets" toggle, for screen sharing).
+    const redacted = url.searchParams.get('redacted') === '1'
+    return json({
+      version: VERSION,
+      dataVersion: version,
+      installed: isInstalled(),
+      paused: isPaused(),
+      redacted,
+      entries: getEntries({ redacted }),
+    })
   }
   if (format === 'har') {
+    // Like Chrome: sanitized by default, real values only when asked for.
+    const sensitive = url.searchParams.get('sensitive') === '1'
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    return respond(JSON.stringify(toHar(getEntries(), VERSION), null, 2), {
+    const name = `next-fetch-${stamp}${sensitive ? '-with-secrets' : ''}.har`
+    return respond(JSON.stringify(toHar(getEntries({ redacted: !sensitive }), VERSION), null, 2), {
       headers: {
         'content-type': 'application/json',
-        'content-disposition': `attachment; filename="next-fetch-${stamp}.har"`,
+        'content-disposition': `attachment; filename="${name}"`,
       },
     })
   }

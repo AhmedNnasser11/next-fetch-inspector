@@ -9,7 +9,10 @@
 الباكدج دي بتسجل كل request بيتعمل من السيرفر وبتديك:
 
 - **Log في الترمينال**: الـ method والـ URL والـ status والوقت، والملف والسطر اللي عمل الـ request، والـ headers والـ body للطلب والرد، وأمر **cURL** جاهز تنسخه وتشغله.
-- **Dashboard** على `/fetch-inspector`: شبه الـ Network tab، فيه فلترة وعرض للطلب والرد، ونسخ كـ cURL أو كـ `fetch()`، و**Export HAR** تقدر تسحبه جوه Chrome DevTools.
+- **Dashboard** على `/fetch-inspector`: هو الـ Network tab بتاع السيرفر. بيعرض **القيم الحقيقية** (الـ tokens والـ cookies والـ body)، فزرار **Copy cURL** بيديك الـ request زي ما اتبعت بالظبط، تبعته للـ backend dev وهو يعيد المشكلة عنده. وفيه كمان:
+  - **Copy redacted**: نسخة متخبية تحطها في أي مكان عام
+  - **Hide secrets**: يخبي القيم من الشاشة لو بتعمل screen share
+  - تصدير HAR بطريقتين زي Chrome: متخبي، أو بالقيم الحقيقية
 - **بتفهم كاش Next.js**: بتقولك لو الرد جه من الكاش و**مفيش request راح للشبكة أصلاً**.
 - **تنبيهات للأخطاء المشهورة**:
   - بتبعت JSON من غير `Content-Type: application/json`، فالـ fetch بيبعته `text/plain`
@@ -19,7 +22,7 @@
 - **آمنة**:
   - شغالة في الـ development بس، والـ dashboard بيرجع 404 في الـ production.
   - الـ dashboard مقفول بـ token بيظهر في الترمينال بس.
-  - الأسرار بتتخبى في الـ headers والـ URLs والـ body، سواء في الطلب أو الرد، زي `password` و`access_token` و`client_secret`.
+  - الترمينال بيخبي الأسرار افتراضياً، زي `Authorization` و`password` و`access_token`، لأن اللي بيتكتب فيه بيوصل لأماكن كتير زي الـ CI والـ screen share. لو عايز القيم الحقيقية فيه كمان، استخدم `redact: false`.
   - الترمينال محمي من escape sequences ممكن تيجي من API مش مضمون.
 
 ## التركيب
