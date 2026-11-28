@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- Docs: step-by-step quick start with a diagram of where each file goes, and the `next.config` logging option as a standard step.
+
 ## 0.4.1
 
 - Published from GitHub Actions with npm Trusted Publishing (OIDC) and provenance. No tokens involved.

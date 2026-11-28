@@ -13,7 +13,7 @@ import {
 import { getDashboardToken } from './auth.js'
 import { cleanSource, mapPosition } from './sourcemap.js'
 
-export const VERSION = '0.4.1'
+export const VERSION = '0.4.2'
 
 /** fetch() upper-cases only these methods; anything else is sent exactly as written. */
 const NORMALIZED_METHODS = new Set(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT'])
