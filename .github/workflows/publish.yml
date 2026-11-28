@@ -35,3 +35,7 @@ jobs:
           fi
       - if: steps.check.outputs.exists != 'true'
         run: npm publish --provenance --access public
+        env:
+          # Used only for the first publish. Once Trusted Publishing is set up on
+          # npmjs.com, delete the NPM_TOKEN secret: OIDC is used automatically.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
