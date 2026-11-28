@@ -14,7 +14,11 @@ Browser DevTools only see requests the *browser* makes. Every `fetch()` in a Ser
   - a relative URL like `fetch('/api/users')` on the server
   - HTML coming back when you asked for JSON
   - `ECONNREFUSED`, DNS, TLS and timeout errors
-- **Safe by default**: it runs in development only. `Authorization`, `Cookie`, `Set-Cookie`, API-key headers and token-like query params are masked. In production it does nothing and the dashboard returns 404.
+- **Safe by default**:
+  - It runs in development only. In production the dashboard always returns 404.
+  - The dashboard is locked with a random token that is printed only in your terminal. `next dev` is reachable from your whole network, so without the token anyone on the same Wi‑Fi could read your requests.
+  - Secrets are masked everywhere: logs, dashboard, cURL and HAR. That covers credential headers (`Authorization`, cookies, `*-api-key`, `*token*`…), sensitive query params, `user:pass@` in URLs, `Location` headers, and fields like `password`, `access_token` and `client_secret` in JSON and form bodies (request *and* response).
+  - Terminal output is sanitized, so a malicious API can't inject escape sequences into your terminal.
 
 Works with the App Router, Turbopack (the default) and `--webpack`, and with any library built on `fetch`. Zero dependencies.
 
@@ -69,7 +73,15 @@ export { GET, POST } from 'next-fetch-inspector/route'
 export const dynamic = 'force-dynamic'
 ```
 
-Open <http://localhost:3000/fetch-inspector>. Keyboard: `/` to filter, `↑`/`↓` or `j`/`k` to move.
+When `next dev` starts, the terminal prints a link like this:
+
+```
+▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector?token=28a4…
+```
+
+Open that link once. The token is swapped for an `HttpOnly; SameSite=Strict` cookie and removed from the address bar. After that, plain `/fetch-inspector` works. The token is saved in `.next/cache/next-fetch-inspector/token`, so it survives restarts. Delete that file to rotate it.
+
+Keyboard: `/` to filter, `↑`/`↓` or `j`/`k` to move.
 
 > Don't use a folder name that starts with `_`. Next.js treats `_folders` as private, so they don't create routes.
 
@@ -84,12 +96,15 @@ export async function register() {
     const { install } = await import('next-fetch-inspector')
     install({
       log: 'summary',                 // 'full' | 'summary' | 'curl' | false
-      ignore: ['/health', /sentry\.io/],
-      redactHeaders: ['authorization', 'cookie', 'x-my-secret'], // or false
-      redactQueryParams: false,
+      ignore: ['/health', /sentry\.io/],      // added to the built-in Next.js ignores
+      redactHeaders: ['x-tenant-secret'],       // added to the built-in patterns
+      redactBodyKeys: [/^ssn$/i, 'iban'],       // JSON / form fields in bodies
+      redactQueryParams: ['sid'],
+      // redact: false,                         // show everything — only on a machine nobody else can reach
       maxBodySize: 200_000,           // chars captured per body (default 100k)
       maxLogBodySize: 3_000,          // chars printed in the terminal (default 1.5k)
       maxEntries: 500,                // kept for the dashboard (default 200)
+      bodyTimeoutMs: 5_000,           // stop reading streaming bodies after this long
       onEntry: (entry) => { /* send it anywhere */ },
     })
   }
@@ -100,6 +115,10 @@ export async function register() {
 | --- | --- |
 | `NEXT_FETCH_INSPECTOR=off` | disable without touching code |
 | `NEXT_FETCH_INSPECTOR_LOG=summary` | `full` (default), `summary`, `curl` or `off` |
+| `NEXT_FETCH_INSPECTOR_TOKEN=…` | use a fixed dashboard token instead of a random one |
+
+The dashboard polls every second. To keep those requests out of the terminal, add this to `next.config`:
+`logging: { incomingRequests: { ignore: [/\/fetch-inspector/] } }`.
 
 With `summary` you get one block per request: status, time, source, warnings. `curl` adds the cURL command.
 
@@ -110,16 +129,26 @@ With `summary` you get one block per request: status, time, source, warnings. `c
 - The response is `clone()`d and read in the background, up to `maxBodySize`, so your code isn't slowed down. Binary and `text/event-stream` responses are not read.
 - "Called from" comes from the stack trace. Under Turbopack it is resolved through the chunk's source map to `file:line:col` in your source. Under `--webpack` you get the file without a line number.
 
+## Security
+
+See [SECURITY.md](./SECURITY.md) for the threat model. In short:
+
+- **Dev only.** `register` does nothing when `NODE_ENV=production`, and the dashboard route is always 404 there, even with `allowInProduction`.
+- **Treat captured data like logs.** Redaction works on names, so a secret in a field called `data` won't be caught. Add your own names with `redactHeaders`, `redactQueryParams` and `redactBodyKeys`. Be careful before sharing a HAR or a screenshot.
+- **Don't run `next dev` on a public server.** The token protects the dashboard, but your dev server exposes much more than this tool does.
+
 ## Limitations
 
 - Only `fetch` is recorded. `axios`, `got` or `node:http` requests are not, unless they use `fetch` underneath (for example axios with the `fetch` adapter).
 - The dashboard keeps data in memory for the current dev server process. Restarting `next dev` clears it.
 - Edge runtime: requests are logged to the terminal, but the dashboard route only sees requests from its own runtime.
 - Request bodies that are `ReadableStream`s show as `<stream>`. Reading them would consume them.
+- A `fetch` started *while another recorded fetch is still in flight in the same async context* is counted as part of it. For example, a token-refresh call made from inside a custom fetch wrapper won't get its own row.
+- Duration is the time until the response headers arrive, not until the body finishes.
 
 ## Requirements
 
-Next.js ≥ 13.4 (App Router + `instrumentation.ts`), Node ≥ 18.17. Tested with Next.js 16.4 on Turbopack and webpack.
+Next.js ≥ 13.4 (App Router + `instrumentation.ts`), Node ≥ 20.9. Tested with Next.js 16.4 on Turbopack and webpack.
 
 ## Contributing
 

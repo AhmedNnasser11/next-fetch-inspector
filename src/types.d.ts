@@ -3,6 +3,10 @@ export interface CapturedBody {
   text?: string
   size?: number
   truncated: boolean
+  /** true when secret fields were masked */
+  redacted?: boolean
+  /** e.g. why reading stopped early */
+  note?: string
   fields?: { name: string; value?: string; fileName?: string; size?: number; type?: string }[]
 }
 
@@ -36,6 +40,8 @@ export interface FetchEntry {
   done: boolean
 }
 
+type NamePatterns = (string | RegExp)[] | false
+
 export interface InspectorOptions {
   /** Terminal output. Default 'full'. */
   log?: 'full' | 'summary' | 'curl' | false
@@ -45,14 +51,24 @@ export interface InspectorOptions {
   maxBodySize?: number
   /** Max characters of body printed to the terminal. Default 1_500. */
   maxLogBodySize?: number
-  /** Header names to mask, or false to show everything. */
-  redactHeaders?: string[] | false
-  /** Query param names to mask, or false. */
-  redactQueryParams?: string[] | false
-  /** URLs to skip (substring or RegExp). */
+  /** Stop reading a response body after this long (streams). Default 5000. */
+  bodyTimeoutMs?: number
+  /** Master switch for all redaction. Default true. Set false only on a machine nobody else can reach. */
+  redact?: boolean
+  /** Extra header names to mask (added to the built-in patterns), or false to show all. */
+  redactHeaders?: NamePatterns
+  /** Extra query-param names to mask (added to the built-in patterns), or false. */
+  redactQueryParams?: NamePatterns
+  /** Extra JSON / form field names to mask in bodies (added to the built-in patterns), or false. */
+  redactBodyKeys?: NamePatterns
+  /** URLs to skip (substring or RegExp). Added to the built-in Next.js ignores. */
   ignore?: (string | RegExp)[]
-  /** Never enable this unless you know why. Default false. */
+  /** Record in production too (terminal / onEntry only — the dashboard is always 404 in production). */
   allowInProduction?: boolean
+  /** Require the token printed in the terminal to open the dashboard. Default true. */
+  dashboardToken?: boolean
+  /** Path of your dashboard route, used for the link printed at startup. Default '/fetch-inspector'; false to not print. */
+  dashboardPath?: string | false
   /** Called for every finished request — send it anywhere you like. */
   onEntry?: (entry: FetchEntry) => void
 }

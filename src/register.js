@@ -7,8 +7,11 @@ import { install } from './core.js'
 const env = typeof process !== 'undefined' ? process.env : {}
 
 if (env.NEXT_FETCH_INSPECTOR !== 'off') {
-  const logEnv = env.NEXT_FETCH_INSPECTOR_LOG
-  install({
-    log: logEnv === 'off' || logEnv === 'false' ? false : logEnv || undefined,
-  })
+  const logEnv = (env.NEXT_FETCH_INSPECTOR_LOG || '').toLowerCase()
+  const modes = { full: 'full', summary: 'summary', curl: 'curl', off: false, false: false }
+  const known = Object.hasOwn(modes, logEnv)
+  if (logEnv && !known) {
+    console.warn(`[next-fetch-inspector] Unknown NEXT_FETCH_INSPECTOR_LOG="${logEnv}", using "full".`)
+  }
+  install({ log: known ? modes[logEnv] : undefined })
 }

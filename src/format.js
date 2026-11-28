@@ -1,70 +1,14 @@
 // Pure helpers: redaction, body description, cURL / fetch snippet, HAR.
 // No Node-only APIs here so it also works in the Edge runtime.
 
-export const DEFAULT_REDACT_HEADERS = [
-  'authorization',
-  'proxy-authorization',
-  'cookie',
-  'set-cookie',
-  'x-api-key',
-  'x-auth-token',
-  'x-csrf-token',
-]
-
-export const DEFAULT_REDACT_QUERY = [
-  'api_key',
-  'apikey',
-  'access_token',
-  'token',
-  'secret',
-  'client_secret',
-  'password',
-  'signature',
-]
-
-export const REDACTED = '[REDACTED]'
+export { REDACTED, DEFAULT_REDACT_HEADERS, DEFAULT_REDACT_QUERY, DEFAULT_REDACT_BODY_KEYS } from './redact.js'
 
 /** @param {string} value */
 export function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`
 }
 
-/**
- * @param {Record<string,string>} headers
- * @param {string[] | false} names
- */
-export function redactHeaders(headers, names) {
-  if (!names) return { ...headers }
-  const set = new Set(names.map((n) => n.toLowerCase()))
-  /** @type {Record<string,string>} */
-  const out = {}
-  for (const [k, v] of Object.entries(headers)) {
-    out[k] = set.has(k.toLowerCase()) ? REDACTED : v
-  }
-  return out
-}
-
-/**
- * @param {string} url
- * @param {string[] | false} names
- */
-export function redactUrl(url, names) {
-  if (!names || !url.includes('?')) return url
-  try {
-    const u = new URL(url)
-    const set = new Set(names.map((n) => n.toLowerCase()))
-    let changed = false
-    for (const key of [...u.searchParams.keys()]) {
-      if (set.has(key.toLowerCase())) {
-        u.searchParams.set(key, REDACTED)
-        changed = true
-      }
-    }
-    return changed ? u.toString().replace(/%5BREDACTED%5D/g, REDACTED) : url
-  } catch {
-    return url
-  }
-}
+const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 
 /** @param {Headers} headers */
 export function headersToObject(headers) {
@@ -85,7 +29,7 @@ export async function describeBody(body, maxBytes) {
   if (body == null) return null
   if (typeof body === 'string') return textBody(body, maxBytes)
   if (body instanceof URLSearchParams) {
-    return { kind: 'urlencoded', ...textBody(body.toString(), maxBytes) }
+    return { ...textBody(body.toString(), maxBytes), kind: 'urlencoded' }
   }
   if (typeof FormData !== 'undefined' && body instanceof FormData) {
     /** @type {{name:string, value?:string, fileName?:string, size?:number, type?:string}[]} */
@@ -154,15 +98,30 @@ export function isTextType(type) {
  * @param {ReadableStream<Uint8Array>} stream
  * @param {number} limit
  */
-export async function readLimited(stream, limit) {
+export async function readLimited(stream, limit, timeoutMs = 0) {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let text = ''
   let bytes = 0
   let truncated = false
+  let timedOut = false
+  let timer
+  const deadline =
+    timeoutMs > 0
+      ? new Promise((resolve) => {
+          timer = setTimeout(() => {
+            timedOut = true
+            resolve({ done: true, value: undefined })
+          }, timeoutMs)
+        })
+      : null
   try {
     while (true) {
-      const { done, value } = await reader.read()
+      const { done, value } = await (deadline ? Promise.race([reader.read(), deadline]) : reader.read())
+      if (timedOut) {
+        truncated = true
+        break
+      }
       if (done) break
       bytes += value.byteLength
       text += decoder.decode(value, { stream: true })
@@ -174,10 +133,11 @@ export async function readLimited(stream, limit) {
     }
     if (!truncated) text += decoder.decode()
   } finally {
+    clearTimeout(timer)
     if (truncated) reader.cancel().catch(() => {})
     else reader.releaseLock()
   }
-  return { text, bytes, truncated }
+  return { text, bytes, truncated, timedOut }
 }
 
 /**
@@ -185,8 +145,12 @@ export async function readLimited(stream, limit) {
  */
 export function toCurl(req) {
   let first = 'curl'
-  if (req.method === 'HEAD') first += ' -I'
-  else if (req.method !== 'GET' && !(req.method === 'POST' && req.body)) first += ` -X ${req.method}`
+  const method = String(req.method)
+  if (method === 'HEAD') first += ' -I'
+  else if (method !== 'GET' && !(method === 'POST' && req.body)) {
+    // Always quote: the method comes from app code and may be attacker-influenced.
+    first += ` -X ${HTTP_TOKEN.test(method) && !method.includes("'") ? method : shellQuote(method)}`
+  }
   const parts = [`${first} ${shellQuote(req.url)}`]
   for (const [k, v] of Object.entries(req.headers)) {
     // curl sets its own multipart boundary

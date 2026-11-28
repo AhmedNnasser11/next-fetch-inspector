@@ -9,6 +9,13 @@ export declare function clearEntries(): void
 export declare function setPaused(paused: boolean): void
 export declare function isPaused(): boolean
 export declare function isInstalled(): boolean
+export declare function getVersion(): number
+export declare function getDashboardToken(): string
+export declare const DEFAULT_IGNORE: RegExp[]
+export declare const DEFAULT_REDACT_HEADERS: RegExp[]
+export declare const DEFAULT_REDACT_QUERY: RegExp[]
+export declare const DEFAULT_REDACT_BODY_KEYS: RegExp[]
+export declare const REDACTED: '[REDACTED]'
 type Req = { method: string; url: string; headers: Record<string, string>; body: any }
 export declare function toCurl(req: Req): string
 export declare function toFetchSnippet(req: Req): string

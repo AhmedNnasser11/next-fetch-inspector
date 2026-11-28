@@ -1,19 +1,18 @@
+import { describeBody, headersToObject, isTextType, readLimited, textBody, toCurl, toFetchSnippet } from './format.js'
+import { printEntry } from './logger.js'
 import {
+  DEFAULT_REDACT_BODY_KEYS,
   DEFAULT_REDACT_HEADERS,
   DEFAULT_REDACT_QUERY,
-  describeBody,
-  headersToObject,
-  isTextType,
-  readLimited,
+  makeMatcher,
+  redactBody,
   redactHeaders,
   redactUrl,
-  toCurl,
-  toFetchSnippet,
-} from './format.js'
-import { printEntry } from './logger.js'
+} from './redact.js'
+import { getDashboardToken } from './auth.js'
 import { cleanSource, mapPosition } from './sourcemap.js'
 
-export const VERSION = '0.1.0'
+export const VERSION = '0.2.0'
 
 const STATE_KEY = Symbol.for('next-fetch-inspector.state')
 
@@ -23,11 +22,39 @@ const DEFAULTS = {
   maxEntries: 200,
   maxBodySize: 100_000,
   maxLogBodySize: 1_500,
-  redactHeaders: DEFAULT_REDACT_HEADERS,
-  redactQueryParams: DEFAULT_REDACT_QUERY,
-  ignore: [/telemetry\.nextjs\.org/, /registry\.npmjs\.org\/-\/package\/next\//, /\/__nextjs/, /\/_next\/(static|webpack|image)/, /[?&]_rsc=/],
+  bodyTimeoutMs: 5_000,
+  redact: true,
+  redactHeaders: undefined, // undefined = built-in list; array = built-in + yours; false = off
+  redactQueryParams: undefined,
+  redactBodyKeys: undefined,
+  ignore: [], // added to DEFAULT_IGNORE
   allowInProduction: false,
+  dashboardToken: true,
+  dashboardPath: '/fetch-inspector',
   onEntry: undefined,
+}
+
+/** Next.js' own background requests — never interesting. */
+export const DEFAULT_IGNORE = [
+  /telemetry\.nextjs\.org/,
+  /registry\.npmjs\.org\/-\/package\/next\//,
+  /\/__nextjs/,
+  /\/_next\/(static|webpack|image)/,
+  /[?&]_rsc=/,
+]
+
+/** Builds the redaction matchers once per options object. */
+function matchers(opts) {
+  if (opts.__matchers) return opts.__matchers
+  const off = opts.redact === false
+  const m = {
+    header: makeMatcher(off ? false : opts.redactHeaders, DEFAULT_REDACT_HEADERS),
+    query: makeMatcher(off ? false : opts.redactQueryParams, DEFAULT_REDACT_QUERY),
+    body: makeMatcher(off ? false : opts.redactBodyKeys, DEFAULT_REDACT_BODY_KEYS),
+  }
+  m.url = (u) => redactUrl(u, m.query)
+  Object.defineProperty(opts, '__matchers', { value: m })
+  return m
 }
 
 /** One shared state per process, survives HMR re-evaluation. */
@@ -40,14 +67,35 @@ function getState() {
       options: { ...DEFAULTS },
       entries: [],
       nextId: 1,
+      version: 0,
       paused: false,
+      announced: false,
     }
   }
   return g[STATE_KEY]
 }
 
 export function isEnabledEnv(options = getState().options) {
-  return process.env.NODE_ENV !== 'production' || options.allowInProduction === true
+  return globalThis.process?.env?.NODE_ENV !== 'production' || options.allowInProduction === true
+}
+
+export function getOptions() {
+  return getState().options
+}
+
+function bump(state = getState()) {
+  state.version++
+}
+
+/** Prints the dashboard link (with its access token) once per process. */
+function announce(state) {
+  if (state.announced || !state.options.log) return
+  state.announced = true
+  const path = state.options.dashboardPath
+  if (!path) return
+  const port = globalThis.process?.env?.PORT || '3000'
+  const token = state.options.dashboardToken === false ? '' : `?token=${getDashboardToken()}`
+  console.log(`\x1b[35m▸ next-fetch-inspector\x1b[0m dashboard: http://localhost:${port}${path}${token}`)
 }
 
 /**
@@ -61,6 +109,9 @@ export function install(options = {}) {
   if (!isEnabledEnv(state.options)) return false
   if (state.installed) return true
   if (typeof globalThis.fetch !== 'function') return false
+  try {
+    announce(state)
+  } catch {}
 
   const original = globalThis.fetch
   state.originalFetch = original
@@ -153,13 +204,16 @@ async function inspectedCall(target, thisArg, args) {
 
   let url
   try {
-    url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url ?? String(input)
   } catch {
     return run({ skip: true }, call)
   }
-  if (s.paused || matchesAny(String(url), s.options.ignore)) return run({ skip: true }, call)
+  if (s.paused || matchesAny(String(url), DEFAULT_IGNORE) || matchesAny(String(url), s.options.ignore)) {
+    return run({ skip: true }, call)
+  }
 
   const opts = s.options
+  const m = matchers(opts)
   // Capture the stack synchronously — after an await the caller's frames are gone.
   const stack = new Error().stack
   const entry = await buildEntry(s, input, init, String(url), opts, stack).catch(() => null)
@@ -177,6 +231,8 @@ async function inspectedCall(target, thisArg, args) {
       message: String(err?.message || err),
       cause: err?.cause ? String(err.cause?.code || err.cause?.message || err.cause) : undefined,
     }
+    // Error messages can echo the URL (e.g. "Failed to parse URL from …?token=…").
+    entry.error.message = m.url(entry.error.message)
     const hint = errorHint(entry)
     if (hint) entry.warnings.push(hint)
     finish(s, entry)
@@ -193,8 +249,8 @@ async function inspectedCall(target, thisArg, args) {
       statusText: response.statusText,
       ok: response.ok,
       redirected: response.redirected,
-      url: response.url && response.url !== entry.request.url ? redactUrl(response.url, opts.redactQueryParams) : undefined,
-      headers: redactHeaders(resHeaders, opts.redactHeaders),
+      url: undefined,
+      headers: redactHeaders(resHeaders, m.header, m.url),
       body: null,
     }
     const ctype = response.headers.get('content-type')
@@ -208,14 +264,14 @@ async function inspectedCall(target, thisArg, args) {
     const finalUrl = response.url && response.url !== String(url) ? response.url : ''
     if (response.redirected || finalUrl) {
       entry.response.redirected = true
-      entry.response.url = redactUrl(finalUrl || response.url, opts.redactQueryParams)
+      entry.response.url = m.url(finalUrl || response.url)
       entry.warnings.push(`Request was redirected to ${entry.response.url}.`)
     }
     if (response.body && isTextType(ctype) && !ctype?.includes('event-stream')) {
       // Read a clone in the background so the caller is never delayed.
       const clone = response.clone()
-      readLimited(clone.body, opts.maxBodySize)
-        .then(({ text, truncated }) => {
+      readLimited(clone.body, opts.maxBodySize, opts.bodyTimeoutMs)
+        .then(({ text, truncated, timedOut }) => {
           let kind = 'text'
           if (ctype?.includes('json')) {
             try {
@@ -223,12 +279,16 @@ async function inspectedCall(target, thisArg, args) {
               kind = 'json'
             } catch {}
           }
-          entry.response.body = {
-            kind,
-            text,
-            size: Number(response.headers.get('content-length')) || text.length,
-            truncated,
-          }
+          entry.response.body = redactBody(
+            {
+              kind,
+              text,
+              size: Number(response.headers.get('content-length')) || text.length,
+              truncated,
+              ...(timedOut ? { note: `stopped reading after ${opts.bodyTimeoutMs}ms (streaming?)` } : {}),
+            },
+            m.body
+          )
         })
         .catch((e) => {
           entry.response.body = { kind: 'unknown', text: `<could not read body: ${e?.message}>`, truncated: false }
@@ -254,11 +314,14 @@ async function buildEntry(state, input, init, url, opts, stack) {
   const headers = new Headers(isRequest ? input.headers : undefined)
   if (init?.headers) new Headers(init.headers).forEach((v, k) => headers.set(k, v))
 
-  let rawBody = init?.body
-  if (rawBody === undefined && isRequest && input.body) {
-    rawBody = await input.clone().text()
+  let body
+  if (init?.body === undefined && isRequest && input.body) {
+    // Bounded read of a clone, so huge uploads aren't buffered twice.
+    const { text, truncated } = await readLimited(input.clone().body, opts.maxBodySize, opts.bodyTimeoutMs)
+    body = { ...textBody(text, opts.maxBodySize), truncated: truncated || text.length > opts.maxBodySize }
+  } else {
+    body = await describeBody(init?.body, opts.maxBodySize)
   }
-  const body = await describeBody(rawBody, opts.maxBodySize)
   const warnings = []
   // Show the content-type fetch() will really send, so the common
   // "JSON body but server sees text/plain" bug is visible.
@@ -272,12 +335,13 @@ async function buildEntry(state, input, init, url, opts, stack) {
     )
   }
 
+  const m = matchers(opts)
   const rawHeaders = headersToObject(headers)
   const request = {
     method,
-    url: redactUrl(url, opts.redactQueryParams),
-    headers: redactHeaders(rawHeaders, opts.redactHeaders),
-    body,
+    url: m.url(url),
+    headers: redactHeaders(rawHeaders, m.header, m.url),
+    body: redactBody(body, m.body),
   }
 
   /** @type {import('./types').FetchEntry} */
@@ -285,7 +349,7 @@ async function buildEntry(state, input, init, url, opts, stack) {
     id: state.nextId++,
     startedAt: Date.now(),
     duration: undefined,
-    runtime: process.env.NEXT_RUNTIME || 'node',
+    runtime: globalThis.process?.env?.NEXT_RUNTIME || 'node',
     source: findSource(stack),
     nextOptions: pickNextOptions(init),
     request,
@@ -327,6 +391,7 @@ function pickNextOptions(init) {
 }
 
 function push(state, entry) {
+  bump(state)
   state.entries.push(entry)
   const over = state.entries.length - state.options.maxEntries
   if (over > 0) state.entries.splice(0, over)
@@ -336,6 +401,7 @@ function finish(state, entry) {
   if (entry.done) return
   entry.done = true
   entry.finishedAt = Date.now()
+  bump(state)
   const { log, onEntry, maxLogBodySize } = state.options
   if (log) {
     try {
@@ -350,18 +416,29 @@ function finish(state, entry) {
 }
 
 const SKIP_FRAME = /node_modules|node:|internal\/|next\/dist|\(native\)/
+const slash = (p) => String(p).replace(/\\/g, '/')
+/** file:///C:/x -> C:/x, file:///home/x -> /home/x */
+const fromFileUrl = (p) => {
+  if (!/^file:\/\//i.test(p)) return p
+  let out = p.replace(/^file:\/\//i, '')
+  try {
+    out = decodeURIComponent(out)
+  } catch {}
+  return /^\/[a-zA-Z]:\//.test(out) ? out.slice(1) : out
+}
 let OWN_DIR = ''
 try {
-  OWN_DIR = new URL('.', import.meta.url).pathname
+  OWN_DIR = fromFileUrl(new URL('.', import.meta.url).href)
 } catch {}
 
 /** Finds the first stack frame that belongs to the user's code. */
 export function findSource(stack) {
   if (!stack) return undefined
-  const cwd = typeof process !== 'undefined' && process.cwd ? process.cwd() : ''
-  const rel = (f) => (cwd && f.startsWith(cwd + '/') ? f.slice(cwd.length + 1) : f)
+  const cwd = slash(globalThis.process?.cwd?.() || '')
+  const rel = (f) => (cwd && f.toLowerCase().startsWith(cwd.toLowerCase() + '/') ? f.slice(cwd.length + 1) : f)
   const lines = stack.split('\n').slice(1)
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    const line = slash(rawLine)
     if (SKIP_FRAME.test(line) || (OWN_DIR && line.includes(OWN_DIR))) continue
     const m = line.match(/^\s*at (?:.*? \()?(.+?):(\d+):(\d+)\)?\s*$/)
     if (!m) continue
@@ -372,9 +449,7 @@ export function findSource(stack) {
       if (SKIP_FRAME.test(f)) continue
       return f
     }
-    let file = m[1]
-      .replace(/^about:\/\/React\/Server\//, '')
-      .replace(/^file:\/\//, '')
+    let file = fromFileUrl(m[1].replace(/^about:\/\/React\/Server\//, ''))
     let lineNo = Number(m[2])
     let col = Number(m[3])
     if (/\.next\//.test(file)) {
@@ -414,10 +489,17 @@ export function getEntries({ since = 0 } = {}) {
 
 export function clearEntries() {
   getState().entries.length = 0
+  bump()
+}
+
+/** Changes whenever an entry is added or completed (used by the dashboard poller). */
+export function getVersion() {
+  return getState().version
 }
 
 export function setPaused(paused) {
   getState().paused = !!paused
+  bump()
 }
 
 export function isPaused() {

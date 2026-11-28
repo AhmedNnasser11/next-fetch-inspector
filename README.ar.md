@@ -16,7 +16,11 @@
   - `fetch('/api/users')` بـ URL نسبي على السيرفر
   - طلبت JSON ورجعلك HTML
   - مشاكل الاتصال والـ DNS والشهادات والـ timeout
-- **آمنة**: شغالة في الـ development بس. الـ `Authorization` والـ `Cookie` والـ API keys بتظهر `[REDACTED]`. في الـ production مبتعملش حاجة، والـ dashboard بيرجع 404.
+- **آمنة**:
+  - شغالة في الـ development بس، والـ dashboard بيرجع 404 في الـ production.
+  - الـ dashboard مقفول بـ token بيظهر في الترمينال بس.
+  - الأسرار بتتخبى في الـ headers والـ URLs والـ body، سواء في الطلب أو الرد، زي `password` و`access_token` و`client_secret`.
+  - الترمينال محمي من escape sequences ممكن تيجي من API مش مضمون.
 
 ## التركيب
 
@@ -42,7 +46,13 @@ export { GET, POST } from 'next-fetch-inspector/route'
 export const dynamic = 'force-dynamic'
 ```
 
-افتح `http://localhost:3000/fetch-inspector`.
+أول ما `next dev` يشتغل، هيطبعلك في الترمينال لينك فيه token، كده:
+
+```
+▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector?token=…
+```
+
+افتحه مرة واحدة، وبعد كده `/fetch-inspector` هيفتح عادي. الـ token ده موجود عشان `next dev` بيبقى مفتوح لكل الشبكة، فمن غيره أي حد معاك على نفس الـ Wi‑Fi يقدر يشوف الـ requests بتاعتك. التفاصيل في [SECURITY.md](./SECURITY.md).
 
 > متسميش الفولدر بحاجة بتبدأ بـ `_`، لأن Next.js بيعتبره private ومش هيعمله route.
 
@@ -52,7 +62,7 @@ export const dynamic = 'force-dynamic'
 
 ```ts
 const { install } = await import('next-fetch-inspector')
-install({ log: 'summary', ignore: ['/health'], redactHeaders: false })
+install({ log: 'summary', ignore: ['/health'], redactBodyKeys: ['iban'] })
 ```
 
 أو من غير ما تلمس الكود: `NEXT_FETCH_INSPECTOR_LOG=summary` أو `NEXT_FETCH_INSPECTOR=off`.

@@ -67,7 +67,7 @@ export const html = String.raw`<!doctype html>
 <script>
 (function(){
   var base = location.pathname;
-  var entries = [], selected = null, tab = 'overview', paused = false, lastSig = '';
+  var entries = [], selected = null, tab = 'overview', paused = false, dataVersion = '';
   var $ = function(id){ return document.getElementById(id); };
   function el(tag, attrs, kids){
     var n = document.createElement(tag);
@@ -121,7 +121,7 @@ export const html = String.raw`<!doctype html>
     if (b.text === undefined) return '<' + b.kind + (b.size ? ', ' + b.size + ' bytes' : '') + '>';
     var t = b.text;
     if (b.kind === 'json' && !b.truncated) { try { t = JSON.stringify(JSON.parse(t), null, 2); } catch(_){} }
-    return t + (b.truncated ? '\n… (truncated)' : '');
+    return t + (b.truncated ? '\n… (truncated' + (b.note ? ': ' + b.note : '') + ')' : '');
   }
   function section(title, text, copy){
     return [el('h3', null, [title, copy ? copyBtn(copy) : null]), el('pre', { text: text })];
@@ -159,17 +159,20 @@ export const html = String.raw`<!doctype html>
       if (sb != null) section('Body', sb, sb).forEach(function(n){ p.appendChild(n); });
     } else if (tab === 'curl') {
       section('cURL (bash)', e.curl, e.curl).forEach(function(n){ p.appendChild(n); });
-      p.appendChild(el('p', { 'class': 'mut', text: 'Redacted headers show as [REDACTED]. Pass { redactHeaders: false } to install() if you need the real values locally.' }));
+      p.appendChild(el('p', { 'class': 'mut', text: 'Secrets show as [REDACTED]. Pass { redact: false } to install() if you need the real values locally.' }));
     } else if (tab === 'fetch') {
       section('fetch()', e.fetchSnippet, e.fetchSnippet).forEach(function(n){ p.appendChild(n); });
     }
   }
   function load(){
-    fetch(base + '?format=json', { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(d){
+    fetch(base + '?format=json&v=' + encodeURIComponent(dataVersion), { cache: 'no-store' }).then(function(r){
+      if (r.status === 401) { location.reload(); throw new Error('locked'); }
+      return r.json();
+    }).then(function(d){
+      if (d.unchanged) return;
+      dataVersion = String(d.dataVersion);
       paused = d.paused; $('pause').textContent = paused ? 'Resume' : 'Pause';
       if (!d.installed && !d.entries.length) { $('empty').textContent = 'Interceptor is not installed. Add next-fetch-inspector/register to instrumentation.ts (see README).'; }
-      var sig = d.entries.map(function(e){ return e.id + (e.done ? 'd' : '') + (e.response && e.response.body ? 'b' : ''); }).join(',');
-      if (sig === lastSig) return; lastSig = sig;
       entries = d.entries; renderList(); renderDetail();
     }).catch(function(){});
   }
