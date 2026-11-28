@@ -66,13 +66,34 @@ Next.js' built-in [`logging.fetches`](https://nextjs.org/docs/app/api-reference/
 
 ## Quick start
 
-**1. Install**
+Setup takes **3 files** and about 2 minutes:
+
+![Where each file goes: instrumentation.ts at the project root, app/fetch-inspector/route.ts, and the logging option in next.config.ts](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/setup.png)
+
+```text
+your-next-app/
+├── app/
+│   ├── layout.tsx
+│   ├── page.tsx
+│   └── fetch-inspector/
+│       └── route.ts          ← ② new: the dashboard
+├── instrumentation.ts        ← ① new: turns the inspector on
+├── next.config.ts            ← ③ edit: hide the dashboard's own requests from the log
+└── package.json
+```
+
+> **Using a `src/` folder?** Then the files go in `src/instrumentation.ts` and `src/app/fetch-inspector/route.ts`. `next.config.ts` always stays at the project root.
+
+### 0. Install
 
 ```bash
 npm i -D next-fetch-inspector
+# pnpm add -D next-fetch-inspector · yarn add -D next-fetch-inspector · bun add -d next-fetch-inspector
 ```
 
-**2. Add `instrumentation.ts`** at the project root (or in `src/`):
+### ① Turn it on: `instrumentation.ts`
+
+Create this file **at the project root**, next to `package.json`, not inside `app/`:
 
 ```ts
 // instrumentation.ts
@@ -83,22 +104,71 @@ export async function register() {
 }
 ```
 
-Run `next dev`. Every server-side fetch is now printed in your terminal.
+That's enough for the terminal: every server-side `fetch()` is now printed with its request, response and cURL.
 
-**3. (Optional) Add the dashboard**
+### ② Add the dashboard: `app/fetch-inspector/route.ts`
+
+Create the folder `fetch-inspector` inside `app/`, and a `route.ts` file in it:
 
 ```ts
 // app/fetch-inspector/route.ts
 export { GET, POST } from 'next-fetch-inspector/route'
 ```
 
-The terminal prints a private link when `next dev` starts:
+### ③ Keep the terminal quiet: `next.config.ts`
+
+The dashboard refreshes itself while it's open, and Next.js logs every request it receives. This line hides those requests from your terminal:
+
+```ts
+// next.config.ts
+import type { NextConfig } from 'next'
+
+const nextConfig: NextConfig = {
+  logging: {
+    incomingRequests: { ignore: [/\/fetch-inspector/] },
+  },
+}
+
+export default nextConfig
+```
+
+<details>
+<summary>Already have a <code>next.config</code>? Or using <code>next.config.js</code> / <code>.mjs</code>?</summary>
+
+Just add the `logging` key to the config you already have:
+
+```js
+// next.config.mjs
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  // ...your existing options
+  logging: {
+    incomingRequests: { ignore: [/\/fetch-inspector/] },
+  },
+}
+
+export default nextConfig
+```
+
+If you already have a `logging` key (e.g. `logging: { fetches: { fullUrl: true } }`), add `incomingRequests` next to what's there.
+
+</details>
+
+### ④ Run it
+
+```bash
+npm run dev
+```
+
+The terminal prints a private link:
 
 ```
 ▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector#token=28a4…
 ```
 
-Open that link and you're in. The token stays in that browser tab. → [Full getting-started guide](./docs/getting-started.md)
+**Open that link.** Now load any page of your app that calls `fetch()` on the server. The request shows up in the dashboard and in the terminal. The token stays in that browser tab; for a new tab, open the link again.
+
+**Not seeing anything?** Check that `instrumentation.ts` is at the root (or in `src/`), not inside `app/`, then restart `npm run dev`. More fixes: [troubleshooting](./docs/getting-started.md#troubleshooting).
 
 ## Screenshots
 

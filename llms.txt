@@ -4,7 +4,7 @@
 
 Key facts:
 - Install: `npm i -D next-fetch-inspector`, then in `instrumentation.ts`: `if (process.env.NODE_ENV === 'development') await import('next-fetch-inspector/register')`.
-- Dashboard: `app/fetch-inspector/route.ts` → `export { GET, POST } from 'next-fetch-inspector/route'`. Open the private `#token=` link printed in the terminal; the token stays in that browser tab (no cookies).
+- Dashboard: `app/fetch-inspector/route.ts` → `export { GET, POST } from 'next-fetch-inspector/route'`. In next.config add `logging: { incomingRequests: { ignore: [/\/fetch-inspector/] } }` to keep the dashboard's polling out of the terminal. Open the private `#token=` link printed in the terminal; the token stays in that browser tab (no cookies).
 - Shows the file:line that called fetch, detects Next.js cache hits ("served by the Next.js cache"), warns about common mistakes (JSON without Content-Type, relative URLs on the server, HTML instead of JSON, lowercase "patch", ECONNREFUSED, timeouts).
 - Copy cURL reproduces the request exactly (real headers and tokens); Copy redacted masks secrets; HAR export (sanitized or with secrets).
 - Security: development only (dashboard 404 in production); private-link dashboard that other localhost scripts, websites and network devices can't read; secrets masked in terminal output and shared exports; paste-safe cURL; 42 automated tests.

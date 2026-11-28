@@ -26,15 +26,43 @@
 - شغالة في الـ dev بس، والـ dashboard بيرجع 404 في الـ production دايماً.
 - من غير أي dependencies.
 
-## التركيب
+## التشغيل السريع
+
+هتتعامل مع **3 ملفات بس**:
+
+![مكان كل ملف في المشروع](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/setup.png)
+
+</div>
+
+```text
+your-next-app/
+├── app/
+│   └── fetch-inspector/
+│       └── route.ts          ← ② جديد: الـ dashboard
+├── instrumentation.ts        ← ① جديد: بيشغّل الأداة
+└── next.config.ts            ← ③ تعديل: يخفي requests الـ dashboard من الترمينال
+```
+
+<div dir="rtl">
+
+> **لو مشروعك فيه فولدر `src/`:** الملفات هتبقى `src/instrumentation.ts` و`src/app/fetch-inspector/route.ts`. أما `next.config.ts` فبيفضل في روت المشروع دايماً.
+
+**0. التركيب**
+
+</div>
 
 ```bash
 npm i -D next-fetch-inspector
 ```
 
-**1. في `instrumentation.ts`:**
+<div dir="rtl">
+
+**① شغّل الأداة:** اعمل ملف `instrumentation.ts` **في روت المشروع**، جنب `package.json`، مش جوه `app/`:
+
+</div>
 
 ```ts
+// instrumentation.ts
 export async function register() {
   if (process.env.NODE_ENV === 'development') {
     await import('next-fetch-inspector/register')
@@ -42,16 +70,51 @@ export async function register() {
 }
 ```
 
-**2. (اختياري) الـ Dashboard:**
+<div dir="rtl">
+
+**② ضيف الـ dashboard:** جوه `app/` اعمل فولدر اسمه `fetch-inspector`، وجواه ملف `route.ts` فيه السطر ده بس:
+
+</div>
 
 ```ts
 // app/fetch-inspector/route.ts
 export { GET, POST } from 'next-fetch-inspector/route'
 ```
 
-أول ما `next dev` يشتغل، هيطبعلك لينك خاص فيه `#token=…`. افتحه وهتلاقي الـ requests بتاعتك. الـ token بيفضل في التاب دي بس، فلو فتحت تاب جديدة افتح اللينك تاني. اللينك نفسه مبيتغيرش، فتقدر تعمله bookmark.
+<div dir="rtl">
 
-> متسميش الفولدر بحاجة بتبدأ بـ `_`، ومتضيفش `export const dynamic`.
+**③ خلّي الترمينال هادي:** الـ dashboard بيسأل السيرفر عن الجديد طول ما هو مفتوح، وNext.js بيطبع سطر لكل request. ضيف الإعداد ده في `next.config.ts` عشان السطور دي متظهرش. لو عندك config أصلاً، ضيف `logging` جنب الإعدادات اللي عندك:
+
+</div>
+
+```ts
+// next.config.ts
+import type { NextConfig } from 'next'
+
+const nextConfig: NextConfig = {
+  logging: {
+    incomingRequests: { ignore: [/\/fetch-inspector/] },
+  },
+}
+
+export default nextConfig
+```
+
+<div dir="rtl">
+
+**④ شغّل المشروع:** اعمل `npm run dev`، وهيطبعلك لينك خاص زي ده:
+
+</div>
+
+```
+▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector#token=…
+```
+
+<div dir="rtl">
+
+افتح اللينك، وبعدين افتح أي صفحة في مشروعك بتعمل `fetch()` على السيرفر، وهتلاقي الـ request ظهر. الـ token بيفضل في التاب دي بس، فلو فتحت تاب جديدة افتح اللينك تاني.
+
+**مش ظاهر حاجة؟** اتأكد إن `instrumentation.ts` في روت المشروع، أو جوه `src/`، ومش جوه `app/`. وبعدين اعمل restart لـ `npm run dev`.
 
 ## الترمينال
 
