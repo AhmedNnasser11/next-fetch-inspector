@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Published from GitHub Actions with npm Trusted Publishing (OIDC) and provenance. No tokens involved.
+- CI badge, and a release guide ([RELEASING.md](./RELEASING.md)).
+
 ## 0.4.0: first public release
 
 **Inspect**

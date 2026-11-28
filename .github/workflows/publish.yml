@@ -2,9 +2,8 @@
 # no npm token is stored anywhere. Runs when a GitHub Release is published,
 # or manually from the Actions tab.
 #
-# One-time setup on npmjs.com (after the first manual publish):
-#   package → Settings → Trusted Publisher → GitHub Actions
-#   user: AhmedNnasser11 · repository: next-fetch-inspector · workflow: publish.yml
+# Trusted Publisher on npmjs.com:
+#   AhmedNnasser11 / next-fetch-inspector · workflow: publish.yml
 name: Publish to npm
 
 on:
@@ -35,7 +34,3 @@ jobs:
           fi
       - if: steps.check.outputs.exists != 'true'
         run: npm publish --provenance --access public
-        env:
-          # Used only for the first publish. Once Trusted Publishing is set up on
-          # npmjs.com, delete the NPM_TOKEN secret: OIDC is used automatically.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
