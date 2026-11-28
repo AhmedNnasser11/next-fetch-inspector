@@ -21,7 +21,7 @@ export async function register() {
 
 | Option | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `log` | `'full' \| 'summary' \| 'curl' \| false` | `'full'` | Terminal output. `summary` shows one block per request (status, time, source, warnings). `curl` adds the cURL. `full` adds headers and bodies. |
+| `log` | `'full' \| 'summary' \| 'curl' \| false` | `'full'` (`'summary'` when `CI` is set) | Terminal output. `summary` shows one block per request (status, time, source, warnings). `curl` adds the cURL. `full` adds headers and bodies. |
 | `maxEntries` | `number` | `50` | How many requests are kept in memory for the dashboard. Oldest are dropped first. |
 | `maxBodySize` | `number` | `100_000` | Max characters of each request / response body that are captured. Larger bodies are cut, with a warning and a `# ⚠` note in the cURL. |
 | `maxLogBodySize` | `number` | `1_500` | Max characters of a body printed in the terminal. The dashboard shows up to `maxBodySize`. |
@@ -31,9 +31,10 @@ export async function register() {
 | `redactQueryParams` | `(string \| RegExp)[] \| false` | built-in | Extra query / fragment parameter names to mask. |
 | `redactBodyKeys` | `(string \| RegExp)[] \| false` | built-in | Extra JSON / form field names to mask in bodies. |
 | `ignore` | `(string \| RegExp)[]` | `[]` | URLs to skip (substring or RegExp). **Added** to the built-in Next.js ignores (telemetry, `_rsc`, `/_next/static` …). |
-| `dashboardToken` | `boolean` | `true` | Require the terminal-printed token to open the dashboard. `false` opens it to your whole network. |
+| `dashboardToken` | `boolean` | `true` | Require the private link's token to read dashboard data. `false` is meant for isolated environments; only `localhost` host names are answered. |
+| `dashboardHosts` | `string[]` | `[]` | With `dashboardToken: false`, extra `Host` names to answer (e.g. `'dev.box:3000'`). |
 | `dashboardPath` | `string \| false` | `'/fetch-inspector'` | Path used in the startup link. `false` prints no link. |
-| `allowInProduction` | `boolean` | `false` | Also record when `NODE_ENV=production` (terminal, `onEntry`, `getEntries()`). The dashboard route stays 404. |
+| `allowInProduction` | `boolean` | `false` | Also record when `NODE_ENV=production` (terminal, `onEntry`, `getEntries()`). The dashboard is a development-only page. |
 | `onEntry` | `(entry: FetchEntry) => void` | – | Called for every finished request, with the same masking as the terminal. |
 
 ### Built-in secret patterns
@@ -62,7 +63,7 @@ The built-in patterns are exported as `DEFAULT_REDACT_HEADERS`, `DEFAULT_REDACT_
 | --- | --- |
 | `NEXT_FETCH_INSPECTOR=off` | Disable completely without touching code. |
 | `NEXT_FETCH_INSPECTOR_LOG=summary` | `full`, `summary`, `curl` or `off`. Unknown values print a warning. |
-| `NEXT_FETCH_INSPECTOR_TOKEN=…` | Use a fixed dashboard token (≥ 32 random characters) instead of a generated one. |
+| `NEXT_FETCH_INSPECTOR_TOKEN=…` | Use a fixed dashboard token instead of a generated one: at least 32 characters, letters and digits. Shorter values are ignored. |
 
 ## Programmatic API
 

@@ -35,7 +35,7 @@ function loadMap(file) {
       const m = src.match(/\/\/# sourceMappingURL=data:application\/json[^,]*base64,([A-Za-z0-9+/=]+)\s*$/)
       if (m) map = JSON.parse(Buffer.from(m[1], 'base64').toString('utf8'))
     }
-    if (cache.size > 200) cache.clear()
+    if (cache.size > 50) cache.clear() // parsed maps can be large
     cache.set(file, { mtime, map })
     return map
   } catch {

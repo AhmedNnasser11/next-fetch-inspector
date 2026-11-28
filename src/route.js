@@ -3,13 +3,13 @@
 //     export { GET, POST } from 'next-fetch-inspector/route'
 // (No `export const dynamic`: it's not needed — the handler reads the request —
 //  and Next.js 16 rejects it when cacheComponents is on.)
-import { cookieName, getDashboardToken, readCookie, safeEqual } from './auth.js'
+import { bearerToken, getDashboardToken, isLoopbackHost, safeEqual } from './auth.js'
 import { clearEntries, getEntries, getOptions, getVersion, isInstalled, isPaused, setPaused, VERSION } from './core.js'
 import { toHar } from './format.js'
 import { html } from './ui.js'
 
 const csp = (nonce) =>
-  `default-src 'none'; script-src ${nonce ? `'nonce-${nonce}'` : "'none'"}; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+  `default-src 'none'; script-src ${nonce ? `'nonce-${nonce}'` : "'none'"}; style-src 'unsafe-inline'; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
 
 const SECURITY_HEADERS = {
   'cache-control': 'no-store',
@@ -17,6 +17,7 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'no-referrer',
   'cross-origin-resource-policy': 'same-origin',
+  'cross-origin-opener-policy': 'same-origin',
   // No inline script may run unless it carries this response's nonce.
   'content-security-policy': csp(''),
 }
@@ -27,8 +28,6 @@ function newNonce() {
   return btoa(String.fromCharCode(...b))
 }
 
-const escapeHtml = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
 const respond = (body, init = {}) =>
   new Response(body, { ...init, headers: { ...SECURITY_HEADERS, ...(init.headers || {}) } })
@@ -39,56 +38,40 @@ const json = (data, status = 200) =>
 const isProduction = () => globalThis.process?.env?.NODE_ENV === 'production'
 
 /**
+ * Data endpoints need `Authorization: Bearer <token>`. Nothing is accepted
+ * from cookies or the query string, so no request is ever authorised just
+ * because the browser sent it.
  * @returns {{ ok: true } | { ok: false, response: Response }}
  */
-function authorize(request, { allowQueryToken }) {
-  if (getOptions().dashboardToken === false) return { ok: true }
-  const token = getDashboardToken()
-  const name = cookieName(request)
-  if (safeEqual(readCookie(request, name), token)) return { ok: true }
-
-  const url = new URL(request.url)
-  const given = url.searchParams.get('token')
-  if (allowQueryToken && given && safeEqual(given, token)) {
-    // Swap the token in the URL for an HttpOnly cookie, then drop it from the address bar.
-    url.searchParams.delete('token')
-    return {
-      ok: false,
-      response: respond(null, {
-        status: 303,
-        headers: {
-          location: url.pathname + url.search,
-          'set-cookie': `${name}=${token}; Path=${url.pathname}; HttpOnly; SameSite=Strict; Max-Age=2592000`,
-        },
-      }),
-    }
+function authorize(request) {
+  const opts = getOptions()
+  if (opts.dashboardToken === false) {
+    // Without a token, at least refuse other host names: this blocks DNS
+    // rebinding (a web page pointing its own domain at 127.0.0.1).
+    const host = request.headers.get('host') || new URL(request.url).host
+    const allowed = isLoopbackHost(host) || (opts.dashboardHosts || []).some((h) => String(h).toLowerCase() === host.toLowerCase())
+    return allowed ? { ok: true } : { ok: false, response: json({ error: 'forbidden host' }, 403) }
   }
-  const wantsJson = url.searchParams.has('format') || request.method !== 'GET'
-  return {
-    ok: false,
-    response: wantsJson
-      ? json({ error: 'unauthorized', message: 'Open the dashboard link printed in the terminal.' }, 401)
-      : respond(
-          `<!doctype html><meta charset="utf-8"><title>Fetch Inspector</title>
-<body style="font:15px system-ui;max-width:560px;margin:80px auto;padding:0 20px;line-height:1.6">
-<h2>Fetch Inspector is locked</h2>
-<p>Open the link printed in the terminal where <code>next dev</code> is running. It looks like
-<code>${escapeHtml(url.pathname)}?token=…</code>.</p>
-<p style="color:#666">The token keeps people on your network from reading your server-side requests.
-It is saved in <code>.next/cache/next-fetch-inspector/token</code>.</p></body>`,
-          { status: 401, headers: { 'content-type': 'text/html; charset=utf-8' } }
-        ),
-  }
+  if (safeEqual(bearerToken(request), getDashboardToken())) return { ok: true }
+  return { ok: false, response: json({ error: 'unauthorized', message: 'Open the dashboard link printed in the terminal.' }, 401) }
 }
 
 /** @param {Request} request */
 export async function GET(request) {
   if (isProduction()) return new Response('Not Found', { status: 404 })
-  const auth = authorize(request, { allowQueryToken: true })
-  if (!auth.ok) return auth.response
-
   const url = new URL(request.url)
   const format = url.searchParams.get('format')
+
+  // The page itself holds no data; it asks for it with the token from the link.
+  if (format !== 'json' && format !== 'har') {
+    const nonce = newNonce()
+    return respond(html.replace('<script>', `<script nonce="${nonce}">`), {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp(nonce) },
+    })
+  }
+
+  const auth = authorize(request)
+  if (!auth.ok) return auth.response
 
   if (format === 'json') {
     const version = getVersion()
@@ -118,10 +101,6 @@ export async function GET(request) {
       },
     })
   }
-  const nonce = newNonce()
-  return respond(html.replace('<script>', `<script nonce="${nonce}">`), {
-    headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp(nonce) },
-  })
 }
 
 /** POST { action: 'clear' | 'pause' | 'resume' } */
@@ -131,7 +110,7 @@ export async function POST(request) {
   if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) {
     return json({ error: 'expected application/json' }, 415)
   }
-  const auth = authorize(request, { allowQueryToken: false })
+  const auth = authorize(request)
   if (!auth.ok) return auth.response
   let action
   try {

@@ -1,7 +1,7 @@
 # next-fetch-inspector: a Network tab for server-side fetch in Next.js
 
 [![npm version](https://img.shields.io/npm/v/next-fetch-inspector.svg)](https://www.npmjs.com/package/next-fetch-inspector)
-[![tests](https://img.shields.io/badge/tests-33%20passing-brightgreen.svg)](./docs/testing.md)
+[![tests](https://img.shields.io/badge/tests-42%20passing-brightgreen.svg)](./docs/testing.md)
 [![Next.js](https://img.shields.io/badge/Next.js-13.4%20→%2016-black.svg)](https://nextjs.org)
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](./package.json)
 [![license: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](./LICENSE)
@@ -94,10 +94,10 @@ export { GET, POST } from 'next-fetch-inspector/route'
 The terminal prints a private link when `next dev` starts:
 
 ```
-▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector?token=28a4…
+▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector#token=28a4…
 ```
 
-Open it once. The token is swapped for a cookie, and after that `/fetch-inspector` just works. → [Full getting-started guide](./docs/getting-started.md)
+Open that link and you're in. The token stays in that browser tab. → [Full getting-started guide](./docs/getting-started.md)
 
 ## Screenshots
 
@@ -161,14 +161,14 @@ Every option, the environment variables, and the TypeScript types: → [docs/con
 
 ## Is it safe?
 
-Yes, by design. It was built and reviewed with security first:
+Yes. It was designed so that your data is shown to you, and only to you, only in development:
 
-- **Development only.** `register` does nothing when `NODE_ENV=production`, and the dashboard route is **always 404** in production.
-- **Token-locked dashboard.** `next dev` listens on your whole network, so the dashboard needs a random 192-bit token. The token is printed only in your terminal and then stored as an `HttpOnly; SameSite=Strict` cookie.
-- **Real values only where you need them.** The dashboard and "Copy cURL" show real tokens, like your browser's Network tab. The terminal, `onEntry`, the default HAR export and "Copy redacted" mask secrets.
-- **Hardened.** CSP with a per-response nonce, no `innerHTML`, terminal escape-sequence sanitizing, shell-safe cURL quoting.
+- **Development only.** `register` does nothing when `NODE_ENV=production`, and the dashboard route is 404 in production.
+- **A private link.** The dashboard opens from a link with a random token, printed only in your terminal. The token stays in that browser tab, and no cookies are used. Other pages and scripts on `localhost`, other websites, and other devices on your network can't read the data.
+- **Real values where you need them, masked where they travel.** The dashboard and "Copy cURL" show real values, like your browser's Network tab. The terminal, the default HAR export and "Copy redacted" mask tokens, cookies and passwords.
+- **Safe to paste.** Copied cURL commands only replay the request, and terminal output can't be affected by captured data.
 
-Details: [SECURITY.md](./SECURITY.md) · the full review with every finding and its regression test: [docs/security-review.md](./docs/security-review.md)
+Every protection has an automated test. Details: [docs/security.md](./docs/security.md)
 
 ## FAQ
 
@@ -185,7 +185,7 @@ Open the dashboard, select the request, and click **Copy cURL**. It contains the
 The inspector tells you. Cache hits are marked `⚡ served by the Next.js cache — no network request was made`.
 
 **Does it work in production?**
-No, by default. It is meant for `next dev`. `allowInProduction: true` enables terminal logging and `onEntry` in production, but the dashboard stays 404.
+It's made for `next dev`. If you need records from production, `allowInProduction: true` turns on terminal logging, `onEntry` and `getEntries()`. The dashboard stays a development-only page.
 
 **Does it work with axios?**
 It records `fetch`. axios works when you use its `fetch` adapter (`adapter: 'fetch'`).
@@ -203,8 +203,8 @@ More: [docs/faq.md](./docs/faq.md)
 | [Configuration](./docs/configuration.md) | Every option, env vars, TypeScript types |
 | [Dashboard](./docs/dashboard.md) | Tabs, Copy cURL vs Copy redacted, HAR, Pause, keyboard |
 | [How it works](./docs/how-it-works.md) | Fetch wrapping, cache detection, source maps |
-| [Testing](./docs/testing.md) | 33 automated tests, end-to-end checks, how to run them |
-| [Security review](./docs/security-review.md) | Threat model, every finding, how it was fixed and tested |
+| [Testing](./docs/testing.md) | 42 automated tests, end-to-end checks, how to run them |
+| [Security](./docs/security.md) | How your data is protected, and how each protection is tested |
 | [FAQ](./docs/faq.md) | Common questions and troubleshooting |
 | [Changelog](./CHANGELOG.md) | Release history |
 | [العربية](./README.ar.md) | شرح بالعربي |

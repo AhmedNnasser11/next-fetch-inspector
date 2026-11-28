@@ -13,7 +13,7 @@ import {
 import { getDashboardToken } from './auth.js'
 import { cleanSource, mapPosition } from './sourcemap.js'
 
-export const VERSION = '0.3.1'
+export const VERSION = '0.4.0'
 
 /** fetch() upper-cases only these methods; anything else is sent exactly as written. */
 const NORMALIZED_METHODS = new Set(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT'])
@@ -25,8 +25,14 @@ export function normalizeMethod(m) {
 const STATE_KEY = Symbol.for('next-fetch-inspector.state')
 
 /** @type {Required<import('./types').InspectorOptions>} */
+const isCI = () => {
+  const ci = globalThis.process?.env?.CI
+  return !!ci && ci !== 'false' && ci !== '0'
+}
+
 const DEFAULTS = {
-  log: 'full',
+  // In CI, logs are often public: print one line per request instead of bodies.
+  log: isCI() ? 'summary' : 'full',
   maxEntries: 50,
   maxBodySize: 100_000,
   maxLogBodySize: 1_500,
@@ -39,6 +45,7 @@ const DEFAULTS = {
   allowInProduction: false,
   dashboardToken: true,
   dashboardPath: '/fetch-inspector',
+  dashboardHosts: [], // extra Host names allowed when dashboardToken is false
   onEntry: undefined,
 }
 
@@ -106,12 +113,9 @@ function announce(state) {
   state.announced = true
   const path = state.options.dashboardPath
   if (!path) return
-  const envToken = globalThis.process?.env?.NEXT_FETCH_INSPECTOR_TOKEN
-  if (envToken && envToken.length < 32 && state.options.dashboardToken !== false) {
-    console.warn('[next-fetch-inspector] NEXT_FETCH_INSPECTOR_TOKEN is short; use at least 32 random characters.')
-  }
   const port = globalThis.process?.env?.PORT || '3000'
-  const token = state.options.dashboardToken === false ? '' : `?token=${getDashboardToken()}`
+  // The token goes in the #fragment: browsers never send it to the server.
+  const token = state.options.dashboardToken === false ? '' : `#token=${encodeURIComponent(getDashboardToken())}`
   console.log(`\x1b[35m▸ next-fetch-inspector\x1b[0m dashboard: http://localhost:${port}${path}${token}`)
 }
 
@@ -581,6 +585,7 @@ function buildView(entry, redacted, opts) {
   }
   return {
     ...strip(entry),
+    source: maskHome(entry.source),
     request: masked,
     response: entry.response && {
       ...entry.response,
@@ -595,6 +600,14 @@ function buildView(entry, redacted, opts) {
     curlRedacted,
     redacted: true,
   }
+}
+
+/** /Users/ahmed/… → ~/… in shared views (absolute paths reveal the user name). */
+function maskHome(p) {
+  const home = globalThis.process?.env?.HOME || globalThis.process?.env?.USERPROFILE
+  if (!p || !home) return p
+  const norm = (x) => String(x).replace(/\\/g, '/')
+  return norm(p).startsWith(norm(home) + '/') ? '~' + norm(p).slice(norm(home).length) : p
 }
 
 /** Internal fields that must not reach the dashboard / onEntry. */

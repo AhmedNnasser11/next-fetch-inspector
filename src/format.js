@@ -3,9 +3,38 @@
 
 export { REDACTED, DEFAULT_REDACT_HEADERS, DEFAULT_REDACT_QUERY, DEFAULT_REDACT_BODY_KEYS } from './redact.js'
 
-/** @param {string} value */
+// Characters that must never reach a terminal raw: they could end a
+// bracketed paste early, move the cursor, or reorder text visually.
+const UNSAFE_FOR_PASTE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/
+
+/**
+ * Quotes a value for bash/zsh. Plain values use '…'. Values with control
+ * characters use ANSI-C quoting ($'…') so the exact bytes are replayed while
+ * the copied text stays printable.
+ * @param {string} value
+ */
 export function shellQuote(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`
+  const s = String(value)
+  if (!UNSAFE_FOR_PASTE.test(s)) return `'${s.replace(/'/g, `'\\''`)}'`
+  let out = ''
+  for (const ch of s) {
+    const c = ch.codePointAt(0)
+    if (ch === '\\') out += '\\\\'
+    else if (ch === "'") out += "\\'"
+    else if (ch === '\n') out += '\\n'
+    else if (ch === '\t') out += '\\t'
+    else if (c < 0x20 || c === 0x7f) out += `\\x${c.toString(16).padStart(2, '0')}`
+    // Non-ASCII control/format chars: write their UTF-8 bytes, which works in any locale.
+    else if (UNSAFE_FOR_PASTE.test(ch)) for (const b of new TextEncoder().encode(ch)) out += `\\x${b.toString(16).padStart(2, '0')}`
+    else out += ch
+  }
+  return `$'${out}'`
+}
+
+/** A file name that is safe inside curl's -F "…;filename=" syntax. */
+function safeFileName(name) {
+  const base = String(name || 'file').split(/[\\/]/).pop()
+  return base.replace(/[^\w.\- ]/g, '_').slice(0, 100) || 'file'
 }
 
 const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
@@ -158,7 +187,11 @@ export function toCurl(req) {
     // Always quote: the method comes from app code and may be attacker-influenced.
     first += ` -X ${HTTP_TOKEN.test(method) && !method.includes("'") ? method : shellQuote(method)}`
   }
-  const parts = [`${first} ${shellQuote(req.url)}`]
+  const url = String(req.url)
+  // --globoff: curl must not expand [] or {} in the URL (that would send other requests).
+  if (/[[\]{}]/.test(url)) first += ' --globoff'
+  // --url: a URL starting with "-" must never be read as a curl option (e.g. -K config).
+  const parts = [`${first} ${url.startsWith('-') ? '--url ' : ''}${shellQuote(url)}`]
   for (const [k, v] of Object.entries(req.headers)) {
     // curl sets its own multipart boundary
     if (req.body?.kind === 'formdata' && k.toLowerCase() === 'content-type') continue
@@ -168,8 +201,15 @@ export function toCurl(req) {
   if (body) {
     if (body.kind === 'formdata') {
       for (const f of body.fields) {
-        if (f.fileName !== undefined) parts.push(`-F ${shellQuote(`${f.name}=@${f.fileName}`)}`)
-        else parts.push(`-F ${shellQuote(`${f.name}=${f.value}`)}`)
+        if (f.fileName !== undefined) {
+          // Never point curl at a path taken from captured data: "@../.env" would
+          // upload a local file from the machine that runs the command.
+          const type = /^[\w.+-]+\/[\w.+-]+$/.test(f.type || '') ? `;type=${f.type}` : ''
+          parts.push(`-F ${shellQuote(`${f.name}=@REPLACE_WITH_FILE_PATH;filename=${safeFileName(f.fileName)}${type}`)}`)
+        } else {
+          // --form-string: the value is sent as text even if it starts with @ or <.
+          parts.push(`--form-string ${shellQuote(`${f.name}=${f.value}`)}`)
+        }
       }
     } else if (body.text !== undefined) {
       parts.push(`--data-raw ${shellQuote(body.text)}`)

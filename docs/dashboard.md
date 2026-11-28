@@ -2,6 +2,8 @@
 
 `/fetch-inspector` is a Network tab for your Next.js **server**. It lists the last 50 server-side `fetch()` calls. The list refreshes once a second, and only when something changed.
 
+Open it with the `#token=…` link printed in your terminal. The token stays in that tab, so a new tab needs the link again.
+
 ![Dashboard](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-warning.png)
 
 ## The list

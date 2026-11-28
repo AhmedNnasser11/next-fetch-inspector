@@ -45,12 +45,14 @@ Finished entries' views are cached. The dashboard only downloads data when a ver
 
 ## 6. The dashboard route
 
-`next-fetch-inspector/route` exports `GET` / `POST` handlers. They share the same in-memory store with the interceptor, because both run in the same Node.js process. Access control and headers: see [security-review.md](./security-review.md).
+`next-fetch-inspector/route` exports `GET` / `POST` handlers. They share the same in-memory store with the interceptor, because both run in the same Node.js process.
 
-## Limitations
+The page itself contains no data. It reads the token from the link's `#fragment`, keeps it in the tab's `sessionStorage`, and asks for data with an `Authorization: Bearer` header. See [security.md](./security.md).
 
-- Only `fetch` is recorded. axios' default `http` adapter, `got` and `node:http` are not.
-- A `fetch` started *while another recorded fetch is still in flight in the same async context* is counted as part of it. For example, a token refresh made from inside a custom fetch wrapper doesn't get its own row.
-- Duration is the time until the response headers arrive, not until the body finishes.
-- Request bodies that are `ReadableStream`s passed in `init.body` show as `<stream>`. Reading them would consume them.
-- Masking is name-based. See [security-review.md](./security-review.md#known-limits).
+## Good to know
+
+- `fetch` is what's recorded. That includes libraries built on it (ky, ofetch, graphql-request, axios with `adapter: 'fetch'`).
+- A `fetch` made from inside another recorded `fetch` call (e.g. a token refresh inside a custom fetch wrapper) is shown as part of that call.
+- Duration is the time until the response headers arrive.
+- A `ReadableStream` passed as `init.body` is shown as `<stream>`, so it's never consumed twice.
+- Masking works on names. Add your own with the `redact*` options.

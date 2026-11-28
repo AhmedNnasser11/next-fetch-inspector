@@ -26,6 +26,11 @@ export function sanitize(value) {
   })
 }
 
+/** For one-line fields (URL, method, headers…): a newline must not start a fake log line. */
+export function oneLine(value) {
+  return sanitize(value).replace(/\n/g, '\\n')
+}
+
 function statusColor(status) {
   if (status >= 500) return red
   if (status >= 400) return yellow
@@ -74,21 +79,21 @@ function prettyBody(body, max) {
 export function printEntry(e, { mode, maxBody }) {
   const bar = dim('│ ')
   const status = e.error
-    ? red(bold(sanitize(`✖ ${e.error.name}: ${e.error.message}${e.error.cause ? ` (${e.error.cause})` : ''}`)))
-    : statusColor(e.response.status)(bold(sanitize(`${e.response.status} ${e.response.statusText || ''}`.trim())))
-  const head = `${dim('┌')} ${magenta('fetch')} ${bold(sanitize(e.request.method))} ${sanitize(e.request.url)}  ${status}  ${dim(`${e.duration}ms`)}`
+    ? red(bold(oneLine(`✖ ${e.error.name}: ${e.error.message}${e.error.cause ? ` (${e.error.cause})` : ''}`)))
+    : statusColor(e.response.status)(bold(oneLine(`${e.response.status} ${e.response.statusText || ''}`.trim())))
+  const head = `${dim('┌')} ${magenta('fetch')} ${bold(oneLine(e.request.method))} ${oneLine(e.request.url)}  ${status}  ${dim(`${e.duration}ms`)}`
 
   const lines = [head]
-  if (e.source) lines.push(bar + dim(`from ${sanitize(e.source)}`))
+  if (e.source) lines.push(bar + dim(`from ${oneLine(e.source)}`))
   if (e.servedFrom === 'next-cache') lines.push(bar + cyan('⚡ served by the Next.js cache — no network request was made'))
-  if (e.nextOptions) lines.push(bar + dim(`next: ${sanitize(JSON.stringify(e.nextOptions))}`))
-  for (const w of e.warnings || []) lines.push(bar + yellow(`⚠ ${sanitize(w)}`))
+  if (e.nextOptions) lines.push(bar + dim(`next: ${oneLine(JSON.stringify(e.nextOptions))}`))
+  for (const w of e.warnings || []) lines.push(bar + yellow(`⚠ ${oneLine(w)}`))
 
   if (mode === 'full') {
     const reqH = Object.entries(e.request.headers)
     if (reqH.length) {
       lines.push(bar + cyan('Request headers'))
-      for (const [k, v] of reqH) lines.push(bar + `  ${dim(sanitize(k) + ':')} ${sanitize(v)}`)
+      for (const [k, v] of reqH) lines.push(bar + `  ${dim(oneLine(k) + ':')} ${oneLine(v)}`)
     }
     const reqBody = prettyBody(e.request.body, maxBody)
     if (reqBody) {
@@ -99,7 +104,7 @@ export function printEntry(e, { mode, maxBody }) {
       const resH = Object.entries(e.response.headers)
       if (resH.length) {
         lines.push(bar + cyan('Response headers'))
-        for (const [k, v] of resH) lines.push(bar + `  ${dim(sanitize(k) + ':')} ${sanitize(v)}`)
+        for (const [k, v] of resH) lines.push(bar + `  ${dim(oneLine(k) + ':')} ${oneLine(v)}`)
       }
       const resBody = prettyBody(e.response.body, maxBody)
       if (resBody) {

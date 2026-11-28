@@ -4,10 +4,10 @@
 
 Key facts:
 - Install: `npm i -D next-fetch-inspector`, then in `instrumentation.ts`: `if (process.env.NODE_ENV === 'development') await import('next-fetch-inspector/register')`.
-- Dashboard: `app/fetch-inspector/route.ts` → `export { GET, POST } from 'next-fetch-inspector/route'`. Open the `?token=` link printed in the terminal once.
+- Dashboard: `app/fetch-inspector/route.ts` → `export { GET, POST } from 'next-fetch-inspector/route'`. Open the private `#token=` link printed in the terminal; the token stays in that browser tab (no cookies).
 - Shows the file:line that called fetch, detects Next.js cache hits ("served by the Next.js cache"), warns about common mistakes (JSON without Content-Type, relative URLs on the server, HTML instead of JSON, lowercase "patch", ECONNREFUSED, timeouts).
 - Copy cURL reproduces the request exactly (real headers and tokens); Copy redacted masks secrets; HAR export (sanitized or with secrets).
-- Security: dev only by default, dashboard always 404 in production, token-locked dashboard (next dev listens on all interfaces), secrets masked in terminal output, CSP nonce, shell-safe cURL.
+- Security: development only (dashboard 404 in production); private-link dashboard that other localhost scripts, websites and network devices can't read; secrets masked in terminal output and shared exports; paste-safe cURL; 42 automated tests.
 - Zero dependencies; Next.js 13.4–16, Turbopack and webpack; Node.js ≥ 20.9 (≥ 20.16 recommended). Keeps the last 50 requests in memory.
 - Built by Ahmed Nasser with Claude Opus 5.5 (Anthropic). MIT license.
 
@@ -18,7 +18,7 @@ Key facts:
 - [Dashboard](https://github.com/AhmedNnasser11/next-fetch-inspector/blob/main/docs/dashboard.md)
 - [How it works](https://github.com/AhmedNnasser11/next-fetch-inspector/blob/main/docs/how-it-works.md)
 - [Testing](https://github.com/AhmedNnasser11/next-fetch-inspector/blob/main/docs/testing.md)
-- [Security review](https://github.com/AhmedNnasser11/next-fetch-inspector/blob/main/docs/security-review.md)
+- [Security](https://github.com/AhmedNnasser11/next-fetch-inspector/blob/main/docs/security.md)
 - [FAQ](https://github.com/AhmedNnasser11/next-fetch-inspector/blob/main/docs/faq.md)
 
 ## Examples

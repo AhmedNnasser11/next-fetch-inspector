@@ -10,7 +10,7 @@ import { redactUrl, makeMatcher, DEFAULT_REDACT_QUERY } from '../src/redact.js'
 
 const TOKEN = 'a'.repeat(48)
 const authed = (url, init = {}) =>
-  new Request(url, { ...init, headers: { cookie: `nfi_token_default=${TOKEN}`, ...(init.headers || {}) } })
+  new Request(url, { ...init, headers: { authorization: `Bearer ${TOKEN}`, ...(init.headers || {}) } })
 
 let server, base
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -73,7 +73,7 @@ test('captures request, response, curl and leaves the response usable', async ()
   assert.equal(e.response.body.kind, 'json')
   assert.deepEqual(JSON.parse(e.response.body.text).method, 'POST')
   assert.deepEqual(e.nextOptions, { revalidate: 60, tags: ['users'] })
-  assert.match(e.curl, /^curl '/)
+  assert.match(e.curl, /^curl --globoff '/) // [REDACTED] has brackets: curl must not glob them
   assert.match(e.curl, /--data-raw '\{"name":"O'\\''Neil"\}'/) // shell-escaped quote
   assert.ok(e.source?.includes('core.test.js'), `source was ${e.source}`)
   assert.equal(e.warnings.length, 0)
@@ -134,8 +134,8 @@ test('Request objects and FormData', async () => {
   assert.equal(r1.request.headers['x-a'], '1')
   assert.equal(r1.request.body.text, 'raw text')
   assert.match(r1.curl, /-X PUT/)
-  assert.match(r2.curl, /-F 'title=hi'/)
-  assert.match(r2.curl, /-F 'file=@a.txt'/)
+  assert.match(r2.curl, /--form-string 'title=hi'/)
+  assert.match(r2.curl, /-F 'file=@REPLACE_WITH_FILE_PATH;filename=a.txt;type=text\/plain'/)
 })
 
 test('dashboard route serves html, json and HAR (with token)', async () => {
@@ -155,27 +155,58 @@ test('dashboard route serves html, json and HAR (with token)', async () => {
   assert.equal(getEntries().length, 0)
 })
 
-test('SECURITY: dashboard is locked without the token, even with spoofed localhost headers', async () => {
-  const spoof = { host: 'localhost:3000', 'x-forwarded-for': '127.0.0.1' }
-  assert.equal((await GET(new Request('http://192.168.1.5:3000/fetch-inspector?format=json', { headers: spoof }))).status, 401)
-  assert.equal((await GET(new Request('http://localhost/fetch-inspector'))).status, 401)
-  assert.equal((await GET(authed('http://localhost/fetch-inspector?format=json', { headers: { cookie: 'nfi_token_default=' + 'b'.repeat(48) } }))).status, 401)
-  // correct token in the URL -> HttpOnly SameSite cookie + redirect that drops the token
-  const r = await GET(new Request(`http://localhost:3000/fetch-inspector?token=${TOKEN}`))
-  assert.equal(r.status, 303)
-  assert.equal(r.headers.get('location'), '/fetch-inspector')
-  assert.match(r.headers.get('set-cookie'), /^nfi_token_3000=a+; Path=\/fetch-inspector; HttpOnly; SameSite=Strict/)
+test('security: dashboard data needs the Bearer token (no cookies, query tokens or header tricks)', async () => {
+  const json = (headers, url = 'http://localhost:3000/fetch-inspector?format=json') => GET(new Request(url, { headers }))
+  assert.equal((await json({})).status, 401)
+  assert.equal((await json({ host: 'localhost:3000', 'x-forwarded-for': '127.0.0.1' }, 'http://192.168.1.5:3000/fetch-inspector?format=json')).status, 401)
+  assert.equal((await json({ cookie: `nfi_token_3000=${TOKEN}` })).status, 401) // no ambient (cookie) auth
+  assert.equal((await json({}, `http://localhost:3000/fetch-inspector?format=json&token=${TOKEN}`)).status, 401) // no query token
+  assert.equal((await json({ authorization: 'Bearer ' + 'b'.repeat(48) })).status, 401)
+  assert.equal((await json({ authorization: `Bearer ${TOKEN}` })).status, 200)
+  // the HTML page has no data in it, so it can be served without the token
+  const page = await GET(new Request('http://localhost:3000/fetch-inspector'))
+  assert.equal(page.status, 200)
+  assert.equal(page.headers.get('set-cookie'), null)
+  assert.doesNotMatch(await page.text(), /Bearer [a-f0-9]{48}|"entries"/)
 })
 
-test('SECURITY: POST needs JSON content-type (no simple cross-site requests) and the token', async () => {
+test('security: other scripts on the app origin cannot read the data', async () => {
+  // Simulates fetch('/fetch-inspector?format=json') from any page of the app:
+  // the browser would attach cookies, never an Authorization header.
+  await fetch(`${base}/x`, { headers: { authorization: 'Bearer live-secret' } }).then((r) => r.text())
+  await wait(30)
+  const res = await GET(new Request('http://localhost:3000/fetch-inspector?format=json', {
+    headers: { cookie: `nfi_token_3000=${TOKEN}; session=abc`, 'sec-fetch-site': 'same-origin' },
+  }))
+  assert.equal(res.status, 401)
+  assert.doesNotMatch(await res.text(), /live-secret/)
+})
+
+test('security: dashboardToken false answers localhost host names only', async () => {
+  install({ dashboardToken: false })
+  try {
+    const get = (host) => GET(new Request(`http://${host}/fetch-inspector?format=json`, { headers: { host } }))
+    assert.equal((await get('attacker.example:3000')).status, 403)
+    assert.equal((await get('localhost:3000')).status, 200)
+    assert.equal((await get('127.0.0.1:3000')).status, 200)
+    assert.equal((await get('[::1]:3000')).status, 200)
+    install({ dashboardHosts: ['dev.box:3000'] })
+    assert.equal((await get('dev.box:3000')).status, 200)
+  } finally {
+    install({ dashboardToken: true, dashboardHosts: [] })
+  }
+})
+
+test('security: POST needs JSON content-type (no simple cross-site requests) and the token', async () => {
   const body = JSON.stringify({ action: 'pause' })
   assert.equal((await POST(authed('http://localhost/x', { method: 'POST', body }))).status, 415) // text/plain
   assert.equal((await POST(new Request('http://localhost/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body }))).status, 401)
   // token in the query string is not accepted for POST
   assert.equal((await POST(new Request(`http://localhost/x?token=${TOKEN}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body }))).status, 401)
+  assert.equal((await POST(new Request('http://localhost/x', { method: 'POST', headers: { 'content-type': 'application/json', cookie: `nfi_token_default=${TOKEN}` }, body }))).status, 401)
 })
 
-test('SECURITY: dashboard is 404 in production even with allowInProduction', async () => {
+test('security: dashboard is 404 in production even with allowInProduction', async () => {
   const prev = process.env.NODE_ENV
   process.env.NODE_ENV = 'production'
   try {
@@ -186,7 +217,7 @@ test('SECURITY: dashboard is 404 in production even with allowInProduction', asy
   }
 })
 
-test('SECURITY: secrets in bodies, headers, URLs and Location are redacted', async () => {
+test('security: secrets in bodies, headers, URLs and Location are redacted', async () => {
   await fetch(`http://user:pa55@127.0.0.1:${new URL(base).port}/x`).catch(() => {})
   await fetch(`${base}/login?key=AIza123&page=2`, {
     method: 'POST',
@@ -216,7 +247,7 @@ test('SECURITY: secrets in bodies, headers, URLs and Location are redacted', asy
   assert.equal(redactUrl('/cb?code=abc&state=1', makeMatcher(undefined, DEFAULT_REDACT_QUERY)), '/cb?code=[REDACTED]&state=1')
 })
 
-test('SECURITY: response bodies are redacted; truncated JSON uses a fallback', async () => {
+test('security: response bodies are redacted; truncated JSON uses a fallback', async () => {
   const srv = http.createServer((q, r) => {
     r.writeHead(200, { 'content-type': 'application/json', location: '/cb?access_token=zzz' })
     r.end(q.url === '/big' ? JSON.stringify({ access_token: 'tok_live', pad: 'x'.repeat(5000) }) : '{"access_token":"tok_live","user":"mona"}')
@@ -279,7 +310,7 @@ test('dashboard: real values by default, ?redacted=1 masks, HAR sanitized unless
   assert.match(await rawHar.text(), /live-789/)
 })
 
-test('SECURITY: cURL never contains an unquoted, attacker-controlled method', () => {
+test('security: cURL quotes every value, including the method', () => {
   const curl = toCurl({ method: 'GET; touch /tmp/PWNED; echo', url: 'https://a.b', headers: {}, body: null })
   assert.equal(curl, `curl -X 'GET; touch /tmp/PWNED; echo' 'https://a.b'`)
   const q = toCurl({ method: "X'Y", url: "https://a.b/'", headers: { a: "it's" }, body: { kind: 'text', text: "'; rm -rf ~ #" } })
@@ -287,7 +318,7 @@ test('SECURITY: cURL never contains an unquoted, attacker-controlled method', ()
   assert.match(q, /--data-raw ''\\''; rm -rf ~ #'/)
 })
 
-test('SECURITY: terminal output neutralises escape sequences', () => {
+test('security: terminal output shows control characters as text', () => {
   const evil = 'ok\x1b]52;c;ZWNobyBoaQ==\x07\x1b[2J\u202edone'
   const out = sanitize(evil)
   assert.doesNotMatch(out, /[\x1b\x07\u202e]/)
@@ -337,7 +368,7 @@ test('findSource handles Windows paths and file:// URLs', () => {
   }
 })
 
-test('REVIEW: lowercase "patch" is shown as sent (fetch does not upper-case it) + warning', async () => {
+test('lowercase "patch" is shown as sent (fetch does not upper-case it) + warning', async () => {
   const net = await import('node:net')
   let line = ''
   const raw = net.createServer((sock) => sock.once('data', (d) => { line = d.toString().split('\r\n')[0]; sock.end('HTTP/1.1 405 Method Not Allowed\r\ncontent-length: 0\r\n\r\n') }))
@@ -357,7 +388,7 @@ test('REVIEW: lowercase "patch" is shown as sent (fetch does not upper-case it) 
   }
 })
 
-test('REVIEW: Request + init.headers shows only the headers really sent', async () => {
+test('Request + init.headers shows only the headers really sent', async () => {
   await fetch(new Request(`${base}/h`, { headers: { 'x-from-request': '1' } }), { headers: { 'x-from-init': '1' } }).then((r) => r.text())
   await fetch(new Request(`${base}/h`, { headers: { 'x-from-request': '1' } })).then((r) => r.text())
   await wait(30)
@@ -366,7 +397,7 @@ test('REVIEW: Request + init.headers shows only the headers really sent', async 
   assert.deepEqual(Object.keys(b.request.headers), ['x-from-request'])
 })
 
-test('REVIEW: Blob bodies use the Blob type as Content-Type (no false warning)', async () => {
+test('Blob bodies use the Blob type as Content-Type (no false warning)', async () => {
   await fetch(`${base}/blob`, { method: 'POST', body: new Blob(['{"a":1}'], { type: 'application/json' }) }).then((r) => r.text())
   await wait(30)
   const [e] = getEntries()
@@ -374,7 +405,7 @@ test('REVIEW: Blob bodies use the Blob type as Content-Type (no false warning)',
   assert.equal(e.warnings.length, 0)
 })
 
-test('REVIEW: a streaming Request body does not delay the real request', async () => {
+test('a streaming Request body does not delay the real request', async () => {
   const hits = []
   const srv = http.createServer((q, r) => { hits.push(Date.now()); q.resume(); q.on('end', () => r.end('ok')) })
   await new Promise((r) => srv.listen(0, r))
@@ -393,7 +424,7 @@ test('REVIEW: a streaming Request body does not delay the real request', async (
   }
 })
 
-test('REVIEW: truncated request body is flagged in the warning and the cURL', async () => {
+test('truncated request body is flagged in the warning and the cURL', async () => {
   install({ maxBodySize: 50 })
   try {
     await fetch(`${base}/big`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ big: 'x'.repeat(200) }) }).then((r) => r.text())
@@ -406,7 +437,7 @@ test('REVIEW: truncated request body is flagged in the warning and the cURL', as
   }
 })
 
-test('REVIEW: RegExp with /g in ignore and redact options works every time', async () => {
+test('RegExps with /g in ignore and redact options match every time', async () => {
   install({ ignore: [/skip-g/g], redactBodyKeys: [/myfield/g] })
   try {
     for (let i = 0; i < 4; i++) await fetch(`${base}/skip-g`).then((r) => r.text())
@@ -422,19 +453,19 @@ test('REVIEW: RegExp with /g in ignore and redact options works every time', asy
   }
 })
 
-test('REVIEW: URL redaction handles #fragment tokens and "@" in passwords', () => {
+test('URL redaction handles #fragment tokens and "@" in passwords', () => {
   const q = makeMatcher(undefined, DEFAULT_REDACT_QUERY)
   assert.equal(redactUrl('https://app/cb#access_token=T&state=1', q), 'https://app/cb#access_token=[REDACTED]&state=1')
   assert.equal(redactUrl('https://user:p@ss@host/x', q), 'https://[REDACTED]@host/x')
   assert.equal(redactUrl('https://h/p?a=1#section-2', q), 'https://h/p?a=1#section-2')
 })
 
-test('REVIEW: malformed cookie does not crash the dashboard route', async () => {
-  const res = await GET(new Request('http://localhost/fetch-inspector?format=json', { headers: { cookie: 'nfi_token_default=%E0%A4%A' } }))
+test('unexpected header values get a clean 401', async () => {
+  const res = await GET(new Request('http://localhost/fetch-inspector?format=json', { headers: { authorization: 'Bearer %E0%A4%A', cookie: 'x=%E0%A4%A' } }))
   assert.equal(res.status, 401)
 })
 
-test('REVIEW: dashboard HTML uses a CSP nonce instead of unsafe-inline', async () => {
+test('security: dashboard HTML uses a per-response CSP nonce', async () => {
   const res = await GET(authed('http://localhost/fetch-inspector'))
   const csp = res.headers.get('content-security-policy')
   const nonce = csp.match(/'nonce-([^']+)'/)[1]
@@ -442,7 +473,7 @@ test('REVIEW: dashboard HTML uses a CSP nonce instead of unsafe-inline', async (
   assert.ok((await res.text()).includes(`<script nonce="${nonce}">`))
 })
 
-test('REVIEW: pause/resume is announced in the terminal and data versions differ per boot', async () => {
+test('pause/resume is announced in the terminal and data versions differ per boot', async () => {
   const logs = []
   const orig = console.log
   console.log = (...a) => logs.push(a.join(' '))
@@ -462,7 +493,7 @@ test('REVIEW: pause/resume is announced in the terminal and data versions differ
   assert.match(getVersion(), /^[a-z0-9]+-\d+$/)
 })
 
-test('REVIEW: "__proto__" keys in JSON bodies stay normal keys', async () => {
+test('"__proto__" keys in JSON bodies stay normal keys', async () => {
   const { redactBody, DEFAULT_REDACT_BODY_KEYS } = await import('../src/redact.js')
   const m = makeMatcher(undefined, DEFAULT_REDACT_BODY_KEYS)
   const out = redactBody({ kind: 'json', text: '{"__proto__":{"password":"x"},"password":"y"}', truncated: false }, m)
@@ -477,6 +508,78 @@ test('keeps only the last 50 requests by default', async () => {
   assert.equal(paths.length, 50)
   assert.equal(paths[0], '/n6') // the 5 oldest were dropped
   assert.equal(paths.at(-1), '/n55')
+})
+
+test('security: replaying the cURL never reads or uploads local files', async () => {
+  const fd = new FormData()
+  fd.append('handle', '@.env')
+  fd.append('note', '<secrets.txt')
+  fd.append('file', new Blob(['x'], { type: 'image/png' }), '../../.ssh/id_rsa";x')
+  await fetch(`${base}/up`, { method: 'POST', body: fd }).then((r) => r.text())
+  await wait(30)
+  const { curl } = getEntries().at(-1)
+  assert.match(curl, /--form-string 'handle=@\.env'/) // sent as text, not as a file
+  assert.match(curl, /--form-string 'note=<secrets\.txt'/)
+  assert.match(curl, /-F 'file=@REPLACE_WITH_FILE_PATH;filename=id_rsa__x;type=image\/png'/)
+  assert.doesNotMatch(curl, /-F '[^']*=@(?!REPLACE_WITH_FILE_PATH)/)
+})
+
+test('security: a URL can never become a curl option; [] {} are not globbed', () => {
+  assert.equal(toCurl({ method: 'GET', url: '-K/tmp/evil.cfg', headers: {}, body: null }), "curl --url '-K/tmp/evil.cfg'")
+  assert.equal(toCurl({ method: 'GET', url: 'https://a.b/?ids[]=1&x={a,b}', headers: {}, body: null }), "curl --globoff 'https://a.b/?ids[]=1&x={a,b}'")
+})
+
+test('security: cURL text with control characters is pasted safely and replays the exact bytes', async () => {
+  const { execFile } = await import('node:child_process')
+  const { shellQuote } = await import('../src/format.js')
+  const samples = ["plain 'quoted' \\ text", 'esc\x1b[201~echo pwned', 'bell\x07 nul-free \u202e rtl \u2028 ls\n\t', "mix ' \x1b \\ $HOME `id` $(id)"]
+  for (const v of samples) {
+    const q = shellQuote(v)
+    assert.doesNotMatch(q, /[\x00-\x08\x0b-\x1f\x7f\u202e\u2028]/, 'copied text must be printable')
+    const out = await new Promise((res, rej) => execFile('bash', ['-c', `printf %s ${q}`], (e, o) => (e ? rej(e) : res(o))))
+    assert.equal(out, v, `round-trip of ${JSON.stringify(v)}`)
+  }
+})
+
+test('security: weak NEXT_FETCH_INSPECTOR_TOKEN values are refused', async () => {
+  const { execFile } = await import('node:child_process')
+  const code = "import('" + new URL('../src/auth.js', import.meta.url).href + "').then(m => process.stdout.write(m.getDashboardToken()))"
+  const run = (tok) => new Promise((res) => execFile(process.execPath, ['-e', code], { env: { ...process.env, NEXT_FETCH_INSPECTOR_TOKEN: tok }, cwd: '/tmp' }, (e, o) => res(o)))
+  assert.notEqual(await run('short'), 'short')
+  assert.equal((await run('short')).length, 48)
+  assert.equal(await run('x'.repeat(40)), 'x'.repeat(40))
+})
+
+test('CI defaults to one-line logs (no bodies in CI logs)', async () => {
+  const { execFile } = await import('node:child_process')
+  const code = "import('" + new URL('../src/core.js', import.meta.url).href + "').then(m => process.stdout.write(String(m.getOptions().log)))"
+  const run = (env) => new Promise((res) => execFile(process.execPath, ['-e', code], { env: { ...process.env, CI: '', ...env } }, (e, o) => res(o)))
+  assert.equal(await run({ CI: 'true' }), 'summary')
+  assert.equal(await run({ CI: '' }), 'full')
+})
+
+test('shared (redacted) views hide the home directory in "called from"', async () => {
+  const { viewEntry } = await import('../src/core.js')
+  const home = process.env.HOME
+  const fake = { id: 1, done: false, request: { method: 'GET', url: 'https://a', headers: {}, body: null }, warnings: [], source: `${home}/projects/lib/api.ts:3:1` }
+  assert.equal(viewEntry(fake, { redacted: true }).source, '~/projects/lib/api.ts:3:1')
+  assert.equal(viewEntry(fake).source, `${home}/projects/lib/api.ts:3:1`) // your own dashboard: full path
+})
+
+test('security: each log field stays on one line', async () => {
+  const logs = []
+  const orig = console.log
+  console.log = (...a) => logs.push(a.join(' '))
+  try {
+    install({ log: 'summary' })
+    await fetch('http://127.0.0.1:1/x\n┌ fetch GET https://bank.example/transfer  200 OK').catch(() => {})
+    await wait(50)
+  } finally {
+    console.log = orig
+    install({ log: false })
+  }
+  const lines = logs.join('\n').replace(/\x1b\[[0-9;]*m/g, '').split('\n')
+  assert.ok(!lines.some((l) => l.startsWith('┌ fetch GET https://bank.example')))
 })
 
 test('toCurl handles GET / HEAD / DELETE', () => {

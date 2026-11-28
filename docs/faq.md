@@ -22,7 +22,7 @@ The server has no base URL, so relative URLs fail with `Failed to parse URL`. Us
 The inspector marks it as `⚡ served by the Next.js cache — no network request was made` (`servedFrom: 'next-cache'`).
 
 ### Is it safe to install?
-It runs only in development by default, and the dashboard is always 404 in production. The dashboard is locked with a token printed in your terminal. Secrets are masked in the terminal and in shared exports. See the [security review](./security-review.md).
+Yes. It runs in development, and the dashboard is 404 in production. The dashboard opens only from a private link printed in your terminal; that link works in one browser tab and uses no cookies. Secrets are masked in the terminal and in shared exports. See [security.md](./security.md).
 
 ### Does it store my requests?
 Only in memory, the last 50 by default (`maxEntries`), until you click **Clear** or restart `next dev`. Nothing is written to disk except the dashboard token and HAR files you export.

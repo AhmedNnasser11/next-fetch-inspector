@@ -64,12 +64,12 @@ export { GET, POST } from 'next-fetch-inspector/route'
 Restart `next dev`. The terminal prints a private link:
 
 ```
-▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector?token=28a4d88c…
+▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector#token=28a4d88c…
 ```
 
-Open that link once. The token is swapped for an `HttpOnly` cookie and removed from the address bar. From then on, `http://localhost:3000/fetch-inspector` works directly.
+Open that link. The token is kept in that browser tab, so reloading works. To use the dashboard in another tab, open the link again. It stays the same across restarts, so you can bookmark it.
 
-Without the token you get this page. It keeps other people on your Wi‑Fi out:
+If you open `/fetch-inspector` without the link, you'll see this:
 
 ![Locked dashboard](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/locked.png)
 
@@ -91,7 +91,7 @@ export default nextConfig
 | Symptom | Fix |
 | --- | --- |
 | Nothing is logged | Check that `instrumentation.ts` is at the root (or in `src/`), not inside `app/`, and restart `next dev`. |
-| "Fetch Inspector is locked" | Open the `?token=…` link from the terminal. The token is also in `.next/cache/next-fetch-inspector/token`. |
+| "Open the link from your terminal" | Open the `#token=…` link printed when `next dev` starts. The token is also in `.next/cache/next-fetch-inspector/token`. |
 | Dashboard 404 | The route file must be `app/fetch-inspector/route.ts`, or set `dashboardPath` if you used another path. It's always 404 in production. |
 | No `from …` line | Use Node.js ≥ 20.16. Under `--webpack`, only the file is shown, without a line number. |
 | Request never appears | It may be ignored (Next.js internals, or your `ignore` list), recording may be paused, or it isn't a `fetch` (e.g. axios without the fetch adapter). |

@@ -59,6 +59,12 @@ export const html = String.raw`<!doctype html>
   <button id="harRaw" title="HAR with real tokens and cookies — for your own use">Export HAR (with secrets)</button>
   <span class="count" id="count"></span>
 </header>
+<div id="locked" style="display:none;padding:60px 20px;max-width:620px;margin:0 auto;line-height:1.6">
+  <h2 style="margin:0 0 8px">Open the link from your terminal</h2>
+  <p>When <code>next dev</code> starts, it prints a private link that looks like
+  <code>…/fetch-inspector#token=…</code>. Open that link to see your requests.</p>
+  <p class="mut">The token stays in this browser tab only. A new tab needs the link again.</p>
+</div>
 <div id="pausedBar">⏸ Recording is paused — requests still run, but new ones are not captured. Click <b>Resume</b> to continue.</div>
 <main>
   <div id="list"><table><colgroup><col style="width:44px"><col style="width:64px"><col style="width:64px"><col><col style="width:26%"><col style="width:84px"></colgroup>
@@ -71,6 +77,38 @@ export const html = String.raw`<!doctype html>
 <script>
 (function(){
   var base = location.pathname;
+  // Token: from the #token=… link (never sent to the server), kept in this tab only.
+  var token = '';
+  try {
+    var m = location.hash.match(/[#&]token=([^&]+)/);
+    if (m) { sessionStorage.setItem('nfi.token', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); }
+    token = sessionStorage.getItem('nfi.token') || '';
+  } catch(_) {}
+  var timer = null;
+  function api(query, init){
+    init = init || {};
+    init.cache = 'no-store';
+    init.headers = Object.assign({}, init.headers || {}, token ? { authorization: 'Bearer ' + token } : {});
+    return fetch(base + query, init);
+  }
+  function showLocked(){
+    if (timer) { clearInterval(timer); timer = null; }
+    try { sessionStorage.removeItem('nfi.token'); } catch(_) {}
+    document.querySelector('header').style.display = 'none';
+    document.querySelector('main').style.display = 'none';
+    $('pausedBar').style.display = 'none';
+    $('locked').style.display = 'block';
+  }
+  function download(query){
+    api(query).then(function(r){
+      if (r.status === 401) { showLocked(); return; }
+      var name = ((r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'next-fetch.har';
+      return r.blob().then(function(b){
+        var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+      });
+    });
+  }
   var entries = [], selected = null, tab = 'overview', paused = false, dataVersion = '';
   var hideSecrets = false;
   try { hideSecrets = localStorage.getItem('nfi.hideSecrets') === '1'; } catch(_) {}
@@ -179,8 +217,8 @@ export const html = String.raw`<!doctype html>
   }
   function load(){
     $('secrets').textContent = hideSecrets ? 'Show secrets' : 'Hide secrets';
-    fetch(base + '?format=json&v=' + encodeURIComponent(dataVersion) + (hideSecrets ? '&redacted=1' : ''), { cache: 'no-store' }).then(function(r){
-      if (r.status === 401) { location.reload(); throw new Error('locked'); }
+    api('?format=json&v=' + encodeURIComponent(dataVersion) + (hideSecrets ? '&redacted=1' : '')).then(function(r){
+      if (r.status === 401) { showLocked(); throw new Error('locked'); }
       return r.json();
     }).then(function(d){
       if (d.unchanged) return;
@@ -191,13 +229,13 @@ export const html = String.raw`<!doctype html>
       entries = d.entries; renderList(); renderDetail();
     }).catch(function(){});
   }
-  function post(action){ return fetch(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: action }) }).then(load); }
+  function post(action){ return api('', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: action }) }).then(load); }
   $('q').addEventListener('input', renderList);
   $('kind').addEventListener('change', renderList);
   $('clear').addEventListener('click', function(){ selected = null; post('clear'); });
   $('pause').addEventListener('click', function(){ post(paused ? 'resume' : 'pause'); });
-  $('har').addEventListener('click', function(){ location.href = base + '?format=har'; });
-  $('harRaw').addEventListener('click', function(){ location.href = base + '?format=har&sensitive=1'; });
+  $('har').addEventListener('click', function(){ download('?format=har'); });
+  $('harRaw').addEventListener('click', function(){ download('?format=har&sensitive=1'); });
   $('secrets').addEventListener('click', function(){
     hideSecrets = !hideSecrets; dataVersion = '';
     try { localStorage.setItem('nfi.hideSecrets', hideSecrets ? '1' : '0'); } catch(_) {}
@@ -210,7 +248,7 @@ export const html = String.raw`<!doctype html>
     if (ev.key === 'ArrowUp' || ev.key === 'k') { var m = vis[Math.max(0, i - 1)]; if (m) { selected = m.id; renderList(); renderDetail(); } ev.preventDefault(); }
     if (ev.key === '/') { $('q').focus(); ev.preventDefault(); }
   });
-  load(); setInterval(load, 1000);
+  load(); timer = setInterval(load, 1000);
 })();
 </script>
 </body>

@@ -49,7 +49,7 @@ export async function register() {
 export { GET, POST } from 'next-fetch-inspector/route'
 ```
 
-أول ما `next dev` يشتغل، هيطبعلك لينك فيه token. افتحه مرة واحدة، وبعد كده `/fetch-inspector` هيفتح عادي. الـ token ده عشان `next dev` بيبقى مفتوح لكل الشبكة، فمن غيره أي حد معاك على نفس الـ Wi‑Fi يقدر يشوف الـ requests بتاعتك.
+أول ما `next dev` يشتغل، هيطبعلك لينك خاص فيه `#token=…`. افتحه وهتلاقي الـ requests بتاعتك. الـ token بيفضل في التاب دي بس، فلو فتحت تاب جديدة افتح اللينك تاني. اللينك نفسه مبيتغيرش، فتقدر تعمله bookmark.
 
 > متسميش الفولدر بحاجة بتبدأ بـ `_`، ومتضيفش `export const dynamic`.
 
@@ -63,9 +63,10 @@ export { GET, POST } from 'next-fetch-inspector/route'
 
 ## الأمان
 
-- الـ dashboard بيعرض القيم الحقيقية زي الـ Network tab، بس لصاحب الـ token لوحده.
+- الـ dashboard بيعرض القيم الحقيقية زي الـ Network tab، وبيفتح باللينك الخاص بس. مفيش cookies، فمحدش غيرك يقدر يقرا الداتا: لا scripts تانية على `localhost`، ولا مواقع تانية، ولا أجهزة على نفس الشبكة.
 - الترمينال وتصدير الـ HAR العادي و"Copy redacted" بيخبوا الأسرار.
-- مراجعة الأمان كاملة، بكل مشكلة لقيناها وإزاي اتصلحت واتعملها تست: [docs/security-review.md](./docs/security-review.md).
+- الـ cURL آمن تلصقه في الترمينال، وبيعيد الـ request بس.
+- كل حماية ليها تست: [docs/security.md](./docs/security.md).
 
 ## Pause / Resume
 
@@ -77,7 +78,7 @@ export { GET, POST } from 'next-fetch-inspector/route'
 
 ## الشرح الكامل
 
-[البداية](./docs/getting-started.md) · [الإعدادات](./docs/configuration.md) · [الـ Dashboard](./docs/dashboard.md) · [إزاي بتشتغل](./docs/how-it-works.md) · [التستات](./docs/testing.md) · [الأمان](./docs/security-review.md) · [أسئلة شائعة](./docs/faq.md)
+[البداية](./docs/getting-started.md) · [الإعدادات](./docs/configuration.md) · [الـ Dashboard](./docs/dashboard.md) · [إزاي بتشتغل](./docs/how-it-works.md) · [التستات](./docs/testing.md) · [الأمان](./docs/security.md) · [أسئلة شائعة](./docs/faq.md)
 
 ## Credits
 

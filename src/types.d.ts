@@ -50,7 +50,7 @@ export interface FetchEntry {
 type NamePatterns = (string | RegExp)[] | false
 
 export interface InspectorOptions {
-  /** Terminal output. Default 'full'. */
+  /** Terminal output. Default 'full' ('summary' when the CI env var is set). */
   log?: 'full' | 'summary' | 'curl' | false
   /** How many requests to keep in memory for the dashboard (oldest dropped first). Default 50. */
   maxEntries?: number
@@ -76,8 +76,10 @@ export interface InspectorOptions {
   ignore?: (string | RegExp)[]
   /** Record in production too (terminal / onEntry only — the dashboard is always 404 in production). Default false. */
   allowInProduction?: boolean
-  /** Require the token printed in the terminal to open the dashboard. Default true. */
+  /** Require the token printed in the terminal to read dashboard data. Default true. */
   dashboardToken?: boolean
+  /** With dashboardToken: false, extra Host names (besides localhost / 127.0.0.1 / [::1]) allowed to read the dashboard. */
+  dashboardHosts?: string[]
   /** Path of your dashboard route, used for the link printed at startup. Default '/fetch-inspector'; false to not print. */
   dashboardPath?: string | false
   /** Called for every finished request — send it anywhere you like. */
