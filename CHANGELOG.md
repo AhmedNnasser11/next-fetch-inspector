@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.1: final review
+
+**Security**
+- `allowInProduction` no longer keeps requests (with real tokens) in memory in production, and no longer prints a dashboard link or writes a token file there.
+- Masking: `#access_token=…` in URL fragments (e.g. OAuth redirects in `Location`), passwords containing `@`, and `a=1&password=…` text bodies.
+- A user RegExp with `/g` in `redact*` or `ignore` used to match only every other time, so secrets leaked in half the requests. Fixed.
+- Dashboard CSP: `script-src` uses a per-response nonce instead of `'unsafe-inline'`. The locked page escapes the path.
+- A malformed `nfi_token_*` cookie no longer crashes the route (500).
+- Warns if `NEXT_FETCH_INSPECTOR_TOKEN` is shorter than 32 characters.
+
+**Correctness**
+- Methods are shown as fetch sends them. `fetch(url, { method: 'patch' })` really sends lowercase `patch` (most servers answer 405), so it's shown that way, with a warning. It used to be displayed as `PATCH`, hiding the bug.
+- `fetch(request, { headers })` shows only the headers really sent (init headers *replace* the Request's).
+- Blob bodies show the Blob's own Content-Type (no false "JSON without Content-Type" warning).
+- A streaming `Request` body is read in the background. It used to hold back the real request for up to 5s.
+- Request bodies over `maxBodySize` add a warning, and a `# ⚠ … body was cut` line to the cURL.
+- `export const dynamic` removed from the docs. It breaks the build with Next 16 `cacheComponents` and isn't needed.
+- JSON keys named `__proto__` are kept as normal keys when masking.
+
+**UX / performance**
+- Pause / Resume shows a yellow bar in the dashboard and prints a line in the terminal.
+- The dashboard link is printed even with `log: false`.
+- Finished entries' views are cached, so polling doesn't re-run masking and cURL generation every second.
+- Data versions include a boot id, so a restarted dev server never looks "unchanged" to an open dashboard.
+
 ## 0.3.0: real values in the dashboard
 
 - The dashboard shows requests **exactly as sent**, tokens and cookies included, like the browser's Network tab. **Copy cURL** reproduces the request 1:1 for the backend developer.

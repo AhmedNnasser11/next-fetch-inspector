@@ -70,7 +70,6 @@ That's enough to get the terminal logs.
 ```ts
 // app/fetch-inspector/route.ts
 export { GET, POST } from 'next-fetch-inspector/route'
-export const dynamic = 'force-dynamic'
 ```
 
 When `next dev` starts, the terminal prints a link like this:
@@ -83,7 +82,13 @@ Open that link once. The token is swapped for an `HttpOnly; SameSite=Strict` coo
 
 Keyboard: `/` to filter, `↑`/`↓` or `j`/`k` to move.
 
+**Pause / Resume** stops and restarts *recording*. Your requests keep running normally while paused; they just aren't captured. While paused, the dashboard shows a yellow bar, and the terminal prints a line when you pause and when you resume. The pause lasts until you resume or restart `next dev`.
+
 > Don't use a folder name that starts with `_`. Next.js treats `_folders` as private, so they don't create routes.
+>
+> Don't add `export const dynamic = 'force-dynamic'`. It isn't needed, and Next.js 16 rejects it when `cacheComponents` is on.
+>
+> Keep this route on the Node.js runtime (the default). It shares memory with the interceptor.
 
 ## Options
 
@@ -146,10 +151,12 @@ See [SECURITY.md](./SECURITY.md) for the threat model. In short:
 - Request bodies that are `ReadableStream`s show as `<stream>`. Reading them would consume them.
 - A `fetch` started *while another recorded fetch is still in flight in the same async context* is counted as part of it. For example, a token-refresh call made from inside a custom fetch wrapper won't get its own row.
 - Duration is the time until the response headers arrive, not until the body finishes.
+- Request bodies bigger than `maxBodySize` are cut. You get a warning, and the copied cURL starts with a `# ⚠ … body was cut` comment so nobody replays half a body by accident.
+- With `allowInProduction`, requests are only logged / sent to `onEntry`. Nothing is kept in memory, because there is no dashboard in production.
 
 ## Requirements
 
-Next.js ≥ 13.4 (App Router + `instrumentation.ts`), Node ≥ 20.9. Tested with Next.js 16.4 on Turbopack and webpack.
+Next.js ≥ 13.4 (App Router + `instrumentation.ts`), Node ≥ 20.9. **Node ≥ 20.16 is recommended**: older versions lack `process.getBuiltinModule`, so "Called from" source locations and the saved dashboard token are unavailable (the token then changes on every restart). Tested with Next.js 16.4 on Turbopack and webpack.
 
 ## Contributing
 

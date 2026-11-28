@@ -8,11 +8,21 @@ import {
   redactBody,
   redactHeaders,
   redactUrl,
+  statelessRegExp,
 } from './redact.js'
 import { getDashboardToken } from './auth.js'
 import { cleanSource, mapPosition } from './sourcemap.js'
 
-export const VERSION = '0.3.0'
+export const VERSION = '0.3.1'
+
+const isProduction = () => globalThis.process?.env?.NODE_ENV === 'production'
+
+/** fetch() upper-cases only these methods; anything else is sent exactly as written. */
+const NORMALIZED_METHODS = new Set(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT'])
+export function normalizeMethod(m) {
+  const s = String(m ?? 'GET')
+  return NORMALIZED_METHODS.has(s.toUpperCase()) ? s.toUpperCase() : s
+}
 
 const STATE_KEY = Symbol.for('next-fetch-inspector.state')
 
@@ -68,6 +78,8 @@ function getState() {
       entries: [],
       nextId: 1,
       version: 0,
+      // Distinguishes data versions across dev-server restarts.
+      bootId: Math.random().toString(36).slice(2, 8),
       paused: false,
       announced: false,
     }
@@ -87,12 +99,20 @@ function bump(state = getState()) {
   state.version++
 }
 
-/** Prints the dashboard link (with its access token) once per process. */
+/**
+ * Prints the dashboard link (with its access token) once per process — even
+ * with log: false, since it's the only way to open the dashboard. Never in
+ * production, where the dashboard doesn't exist.
+ */
 function announce(state) {
-  if (state.announced || !state.options.log) return
+  if (state.announced || isProduction()) return
   state.announced = true
   const path = state.options.dashboardPath
   if (!path) return
+  const envToken = globalThis.process?.env?.NEXT_FETCH_INSPECTOR_TOKEN
+  if (envToken && envToken.length < 32 && state.options.dashboardToken !== false) {
+    console.warn('[next-fetch-inspector] NEXT_FETCH_INSPECTOR_TOKEN is short; use at least 32 random characters.')
+  }
   const port = globalThis.process?.env?.PORT || '3000'
   const token = state.options.dashboardToken === false ? '' : `?token=${getDashboardToken()}`
   console.log(`\x1b[35m▸ next-fetch-inspector\x1b[0m dashboard: http://localhost:${port}${path}${token}`)
@@ -208,7 +228,7 @@ async function inspectedCall(target, thisArg, args) {
   } catch {
     return run({ skip: true }, call)
   }
-  if (s.paused || matchesAny(String(url), DEFAULT_IGNORE) || matchesAny(String(url), s.options.ignore)) {
+  if (s.paused || matchesAny(String(url), DEFAULT_IGNORE) || matchesAny(String(url), s.options.ignore, true)) {
     return run({ skip: true }, call)
   }
 
@@ -303,31 +323,45 @@ async function inspectedCall(target, thisArg, args) {
 
 async function buildEntry(state, input, init, url, opts, stack) {
   const isRequest = typeof Request !== 'undefined' && input instanceof Request
-  const method = (init?.method || (isRequest ? input.method : 'GET')).toUpperCase()
+  // Mirror fetch(): only the six standard methods are upper-cased.
+  const method = normalizeMethod(init?.method ?? (isRequest ? input.method : 'GET'))
+  const warnings = []
+  if (method !== method.toUpperCase() && /^[a-z]+$/i.test(method)) {
+    warnings.push(
+      `Method "${method}" is sent exactly like that — fetch() only upper-cases GET/POST/PUT/DELETE/HEAD/OPTIONS. Most servers answer 405/400. Use "${method.toUpperCase()}".`
+    )
+  }
 
-  const headers = new Headers(isRequest ? input.headers : undefined)
-  if (init?.headers) new Headers(init.headers).forEach((v, k) => headers.set(k, v))
+  // Mirror fetch(): headers in `init` *replace* a Request's headers, they don't merge.
+  const headers = new Headers(init?.headers !== undefined ? init.headers : isRequest ? input.headers : undefined)
 
-  let body
+  let body = null
+  let pendingRequestBody = false
   if (init?.body === undefined && isRequest && input.body) {
-    // Bounded read of a clone, so huge uploads aren't buffered twice.
-    const { text, truncated } = await readLimited(input.clone().body, opts.maxBodySize, opts.bodyTimeoutMs)
-    body = { ...textBody(text, opts.maxBodySize), truncated: truncated || text.length > opts.maxBodySize }
+    pendingRequestBody = true // read in the background, see below
   } else {
     body = await describeBody(init?.body, opts.maxBodySize)
   }
-  const warnings = []
   // Show the content-type fetch() will really send, so the common
   // "JSON body but server sees text/plain" bug is visible.
   if (body && !headers.has('content-type')) {
-    if (body.kind === 'json' || body.kind === 'text') headers.set('content-type', 'text/plain;charset=UTF-8')
-    if (body.kind === 'urlencoded') headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8')
+    if (body.contentType) headers.set('content-type', body.contentType)
+    else if (body.kind === 'json' || body.kind === 'text') headers.set('content-type', 'text/plain;charset=UTF-8')
+    else if (body.kind === 'urlencoded') headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8')
   }
-  if (body?.kind === 'json' && !/json/i.test(headers.get('content-type') || '')) {
-    warnings.push(
-      `Body is JSON but Content-Type is "${headers.get('content-type')}". Add headers: { 'Content-Type': 'application/json' }.`
-    )
+  const checkBody = (b) => {
+    if (b?.kind === 'json' && !/json/i.test(headers.get('content-type') || '')) {
+      warnings.push(
+        `Body is JSON but Content-Type is "${headers.get('content-type')}". Add headers: { 'Content-Type': 'application/json' }.`
+      )
+    }
+    if (b?.truncated) {
+      warnings.push(
+        `Request body is bigger than maxBodySize (${opts.maxBodySize} chars), so the copied cURL sends only part of it. Raise maxBodySize to copy it whole.`
+      )
+    }
   }
+  checkBody(body)
 
   // Stored exactly as sent. Redaction happens when an entry is *shown*
   // (terminal, onEntry, sanitized HAR) — see viewEntry().
@@ -348,6 +382,19 @@ async function buildEntry(state, input, init, url, opts, stack) {
     error: undefined,
     warnings,
     done: false,
+  }
+  if (pendingRequestBody) {
+    // A Request's body is a stream: read a clone in the background so the real
+    // request is never held back (a slow upload would otherwise wait for us).
+    entry._bodyRead = readLimited(input.clone().body, opts.maxBodySize, opts.bodyTimeoutMs)
+      .then(({ text, truncated }) => {
+        entry.request.body = { ...textBody(text, opts.maxBodySize), truncated: truncated || text.length > opts.maxBodySize }
+        checkBody(entry.request.body)
+      })
+      .catch(() => {
+        entry.request.body = { kind: 'stream', truncated: false }
+      })
+      .finally(() => bump(state))
   }
   push(state, entry)
   return entry
@@ -381,14 +428,21 @@ function pickNextOptions(init) {
 
 function push(state, entry) {
   bump(state)
+  // In production (allowInProduction) the dashboard is 404, so keeping raw
+  // requests — real tokens included — in memory would only be a liability.
+  if (isProduction()) return
   state.entries.push(entry)
   const over = state.entries.length - state.options.maxEntries
   if (over > 0) state.entries.splice(0, over)
 }
 
-function finish(state, entry) {
+async function finish(state, entry) {
   if (entry.done) return
   entry.done = true
+  if (entry._bodyRead) {
+    await entry._bodyRead // log the request body too
+    delete entry._bodyRead
+  }
   entry.finishedAt = Date.now()
   bump(state)
   const { log, onEntry, maxLogBodySize } = state.options
@@ -460,9 +514,17 @@ export function findSource(stack) {
   return undefined
 }
 
-function matchesAny(url, patterns) {
+const statelessCache = new WeakMap()
+function matchesAny(url, patterns, userSupplied = false) {
   if (!patterns) return false
-  return patterns.some((p) => (typeof p === 'string' ? url.includes(p) : p.test(url)))
+  return patterns.some((p) => {
+    if (typeof p === 'string') return url.includes(p)
+    if (userSupplied && (p.global || p.sticky)) {
+      if (!statelessCache.has(p)) statelessCache.set(p, statelessRegExp(p))
+      p = statelessCache.get(p)
+    }
+    return p.test(url)
+  })
 }
 
 function round(n) {
@@ -485,8 +547,23 @@ const URL_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi
  * Both views always include `curlRedacted`, for sharing in chat/issues.
  * @returns {import('./types').FetchEntry}
  */
+const viewCache = new WeakMap() // entry -> { opts, false: view, true: view }
+
 export function viewEntry(entry, { redacted = false } = {}) {
   const opts = getState().options
+  // Finished entries never change, so their views can be reused between polls.
+  const cached = entry.done && !entry._bodyRead ? viewCache.get(entry) : undefined
+  if (cached && cached.opts === opts && cached[redacted]) return cached[redacted]
+  const view = buildView(entry, redacted, opts)
+  if (entry.done) {
+    const c = cached && cached.opts === opts ? cached : { opts }
+    c[redacted] = view
+    viewCache.set(entry, c)
+  }
+  return view
+}
+
+function buildView(entry, redacted, opts) {
   // The redacted view always masks, even with `redact: false`.
   if (opts.redact === false && !opts.__forced) {
     Object.defineProperty(opts, '__forced', { value: matchers({ ...opts, redact: true }) })
@@ -502,14 +579,14 @@ export function viewEntry(entry, { redacted = false } = {}) {
   const curlRedacted = toCurl(masked)
   if (!redacted) {
     return {
-      ...entry,
+      ...strip(entry),
       curl: toCurl(entry.request),
       fetchSnippet: toFetchSnippet(entry.request),
       curlRedacted,
     }
   }
   return {
-    ...entry,
+    ...strip(entry),
     request: masked,
     response: entry.response && {
       ...entry.response,
@@ -524,6 +601,12 @@ export function viewEntry(entry, { redacted = false } = {}) {
     curlRedacted,
     redacted: true,
   }
+}
+
+/** Internal fields that must not reach the dashboard / onEntry. */
+function strip(entry) {
+  const { _bodyRead, ...rest } = entry
+  return rest
 }
 
 /**
@@ -543,12 +626,23 @@ export function clearEntries() {
 
 /** Changes whenever an entry is added or completed (used by the dashboard poller). */
 export function getVersion() {
-  return getState().version
+  const s = getState()
+  return `${s.bootId}-${s.version}`
 }
 
 export function setPaused(paused) {
-  getState().paused = !!paused
-  bump()
+  const s = getState()
+  if (s.paused === !!paused) return
+  s.paused = !!paused
+  bump(s)
+  // Make it obvious in the terminal too — otherwise "why is nothing logged?"
+  if (s.options.log) {
+    console.log(
+      s.paused
+        ? '\x1b[33m⏸ next-fetch-inspector: recording paused from the dashboard (requests still run normally)\x1b[0m'
+        : '\x1b[32m▶ next-fetch-inspector: recording resumed\x1b[0m'
+    )
+  }
 }
 
 export function isPaused() {

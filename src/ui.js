@@ -40,6 +40,7 @@ export const html = String.raw`<!doctype html>
   .warn{background:var(--warnbg);border:1px solid var(--warn);color:var(--warn);border-radius:6px;padding:6px 10px;margin:0 0 8px}
   .empty{padding:40px;text-align:center;color:var(--mut)}
   .copy{font-size:11px;padding:2px 8px;text-transform:none;letter-spacing:0}
+  #pausedBar{display:none;background:var(--warnbg);color:var(--warn);border-bottom:1px solid var(--warn);padding:6px 12px;font-size:12px}
   .badge{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:0 6px;color:var(--mut);margin-left:6px}
 </style>
 </head>
@@ -58,6 +59,7 @@ export const html = String.raw`<!doctype html>
   <button id="harRaw" title="HAR with real tokens and cookies — for your own use">Export HAR (with secrets)</button>
   <span class="count" id="count"></span>
 </header>
+<div id="pausedBar">⏸ Recording is paused — requests still run, but new ones are not captured. Click <b>Resume</b> to continue.</div>
 <main>
   <div id="list"><table><colgroup><col style="width:44px"><col style="width:64px"><col style="width:64px"><col><col style="width:26%"><col style="width:84px"></colgroup>
     <thead><tr><th>#</th><th>Method</th><th>Status</th><th>URL</th><th>From</th><th>Time</th></tr></thead>
@@ -184,6 +186,7 @@ export const html = String.raw`<!doctype html>
       if (d.unchanged) return;
       dataVersion = String(d.dataVersion);
       paused = d.paused; $('pause').textContent = paused ? 'Resume' : 'Pause';
+      $('pausedBar').style.display = paused ? 'block' : 'none';
       if (!d.installed && !d.entries.length) { $('empty').textContent = 'Interceptor is not installed. Add next-fetch-inspector/register to instrumentation.ts (see README).'; }
       entries = d.entries; renderList(); renderDetail();
     }).catch(function(){});

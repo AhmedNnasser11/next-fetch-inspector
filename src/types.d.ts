@@ -7,6 +7,8 @@ export interface CapturedBody {
   redacted?: boolean
   /** e.g. why reading stopped early */
   note?: string
+  /** Content-Type taken from a Blob body */
+  contentType?: string
   fields?: { name: string; value?: string; fileName?: string; size?: number; type?: string }[]
 }
 

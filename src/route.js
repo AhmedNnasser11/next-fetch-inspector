@@ -1,11 +1,15 @@
 // Dashboard route handler. In your app:
 //   app/fetch-inspector/route.ts
 //     export { GET, POST } from 'next-fetch-inspector/route'
-//     export const dynamic = 'force-dynamic'
+// (No `export const dynamic`: it's not needed — the handler reads the request —
+//  and Next.js 16 rejects it when cacheComponents is on.)
 import { cookieName, getDashboardToken, readCookie, safeEqual } from './auth.js'
 import { clearEntries, getEntries, getOptions, getVersion, isInstalled, isPaused, setPaused, VERSION } from './core.js'
 import { toHar } from './format.js'
 import { html } from './ui.js'
+
+const csp = (nonce) =>
+  `default-src 'none'; script-src ${nonce ? `'nonce-${nonce}'` : "'none'"}; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
 
 const SECURITY_HEADERS = {
   'cache-control': 'no-store',
@@ -13,9 +17,18 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'no-referrer',
   'cross-origin-resource-policy': 'same-origin',
-  'content-security-policy':
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  // No inline script may run unless it carries this response's nonce.
+  'content-security-policy': csp(''),
 }
+
+function newNonce() {
+  const b = new Uint8Array(16)
+  globalThis.crypto.getRandomValues(b)
+  return btoa(String.fromCharCode(...b))
+}
+
+const escapeHtml = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
 const respond = (body, init = {}) =>
   new Response(body, { ...init, headers: { ...SECURITY_HEADERS, ...(init.headers || {}) } })
@@ -60,7 +73,7 @@ function authorize(request, { allowQueryToken }) {
 <body style="font:15px system-ui;max-width:560px;margin:80px auto;padding:0 20px;line-height:1.6">
 <h2>Fetch Inspector is locked</h2>
 <p>Open the link printed in the terminal where <code>next dev</code> is running. It looks like
-<code>${url.pathname}?token=…</code>.</p>
+<code>${escapeHtml(url.pathname)}?token=…</code>.</p>
 <p style="color:#666">The token keeps people on your network from reading your server-side requests.
 It is saved in <code>.next/cache/next-fetch-inspector/token</code>.</p></body>`,
           { status: 401, headers: { 'content-type': 'text/html; charset=utf-8' } }
@@ -105,7 +118,10 @@ export async function GET(request) {
       },
     })
   }
-  return respond(html, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+  const nonce = newNonce()
+  return respond(html.replace('<script>', `<script nonce="${nonce}">`), {
+    headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp(nonce) },
+  })
 }
 
 /** POST { action: 'clear' | 'pause' | 'resume' } */

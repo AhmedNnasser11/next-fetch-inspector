@@ -33,11 +33,19 @@ export const DEFAULT_REDACT_BODY_KEYS = [
  */
 export function makeMatcher(option, defaults) {
   if (option === false) return () => false
-  const list = [...defaults, ...(Array.isArray(option) ? option : [])]
+  const list = [...defaults, ...(Array.isArray(option) ? option : [])].map(statelessRegExp)
   return (name) => {
     const n = String(name)
     return list.some((p) => (typeof p === 'string' ? p.toLowerCase() === n.toLowerCase() : p.test(n)))
   }
+}
+
+/**
+ * A RegExp with the g or y flag keeps `lastIndex` between .test() calls, so
+ * it matches only every other time. Strip those flags from user patterns.
+ */
+export function statelessRegExp(p) {
+  return p instanceof RegExp && (p.global || p.sticky) ? new RegExp(p.source, p.flags.replace(/[gy]/g, '')) : p
 }
 
 /** @param {Record<string,string>} headers */
@@ -52,31 +60,44 @@ export function redactHeaders(headers, isSecret, redactUrlFn) {
   return out
 }
 
-/** Masks user:password@ and sensitive query params. Works on relative URLs too. */
-export function redactUrl(url, isSecret) {
-  const s = String(url)
-  let out = s.replace(/^([a-z][a-z0-9+.-]*:\/\/)([^/?#@]*)@/i, (_, scheme) => `${scheme}${REDACTED}@`)
-  const q = out.indexOf('?')
-  if (q === -1) return out
-  const hashAt = out.indexOf('#', q)
-  const query = out.slice(q + 1, hashAt === -1 ? undefined : hashAt)
-  const rest = hashAt === -1 ? '' : out.slice(hashAt)
+/** Redacts `a=1&token=x` style pairs; returns the input unchanged if nothing matched. */
+function redactPairs(str, isSecret) {
   let changed = false
-  const parts = query.split('&').map((pair) => {
-    const eq = pair.indexOf('=')
-    const rawKey = eq === -1 ? pair : pair.slice(0, eq)
-    let key = rawKey
-    try {
-      key = decodeURIComponent(rawKey.replace(/\+/g, ' '))
-    } catch {}
-    if (eq !== -1 && isSecret(key)) {
+  const out = str
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=')
+      if (eq === -1) return pair
+      const rawKey = pair.slice(0, eq)
+      let key = rawKey
+      try {
+        key = decodeURIComponent(rawKey.replace(/\+/g, ' '))
+      } catch {}
+      if (!isSecret(key)) return pair
       changed = true
       return `${rawKey}=${REDACTED}`
-    }
-    return pair
-  })
-  // Keep the rest of the URL byte-for-byte so the cURL stays faithful.
-  return changed || out !== s ? `${out.slice(0, q)}?${parts.join('&')}${rest}` : s
+    })
+    .join('&')
+  return changed ? out : str
+}
+
+/**
+ * Masks user:password@, sensitive query params, and sensitive params in the
+ * fragment (OAuth implicit flow: #access_token=…). Works on relative URLs too.
+ * Everything else is kept byte-for-byte so the cURL stays faithful.
+ */
+export function redactUrl(url, isSecret) {
+  const s = String(url)
+  // Greedy up to the last "@" before the path: "user:p@ss@host" is user "user", password "p@ss".
+  let out = s.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i, (_, scheme) => `${scheme}${REDACTED}@`)
+  const hashAt = out.indexOf('#')
+  let fragment = hashAt === -1 ? '' : out.slice(hashAt + 1)
+  let beforeHash = hashAt === -1 ? out : out.slice(0, hashAt)
+  const q = beforeHash.indexOf('?')
+  if (q !== -1) beforeHash = beforeHash.slice(0, q + 1) + redactPairs(beforeHash.slice(q + 1), isSecret)
+  if (fragment.includes('=')) fragment = redactPairs(fragment, isSecret)
+  out = beforeHash + (hashAt === -1 ? '' : `#${fragment}`)
+  return out
 }
 
 function redactDeep(value, isSecret, depth = 0) {
@@ -91,15 +112,18 @@ function redactDeep(value, isSecret, depth = 0) {
     return [arr, changed]
   }
   const obj = {}
+  // defineProperty, not obj[k] = …: a JSON key named "__proto__" must stay a
+  // normal key instead of changing the object's prototype.
+  const set = (k, v) => Object.defineProperty(obj, k, { value: v, enumerable: true, writable: true, configurable: true })
   for (const [k, v] of Object.entries(value)) {
     // Keep null/"" visible: "token": null is useful debugging info, not a secret.
     if (isSecret(k) && v !== null && v !== '') {
-      obj[k] = REDACTED
+      set(k, REDACTED)
       changed = true
     } else {
       const [nv, c] = redactDeep(v, isSecret, depth + 1)
       changed ||= c
-      obj[k] = nv
+      set(k, nv)
     }
   }
   return [obj, changed]
@@ -127,6 +151,11 @@ export function redactBody(body, isSecret) {
       const [value, changed] = redactDeep(JSON.parse(body.text), isSecret)
       return changed ? { ...body, text: JSON.stringify(value), redacted: true } : body
     } catch {}
+  }
+  // Plain text that is really form data (a=1&password=x): treat it like urlencoded.
+  if (/^[^\s=&]+=[^&\s]*(&[^\s=&]+=[^&\s]*)*$/.test(body.text)) {
+    const redacted = redactPairs(body.text, isSecret)
+    if (redacted !== body.text) return { ...body, text: redacted, redacted: true }
   }
   // Truncated JSON or text that looks like JSON: best-effort regex on "key": "value" pairs.
   let changed = false

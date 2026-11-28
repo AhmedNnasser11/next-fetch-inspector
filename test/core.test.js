@@ -337,6 +337,139 @@ test('findSource handles Windows paths and file:// URLs', () => {
   }
 })
 
+test('REVIEW: lowercase "patch" is shown as sent (fetch does not upper-case it) + warning', async () => {
+  const net = await import('node:net')
+  let line = ''
+  const raw = net.createServer((sock) => sock.once('data', (d) => { line = d.toString().split('\r\n')[0]; sock.end('HTTP/1.1 405 Method Not Allowed\r\ncontent-length: 0\r\n\r\n') }))
+  await new Promise((r) => raw.listen(0, r))
+  try {
+    await fetch(`http://127.0.0.1:${raw.address().port}/a`, { method: 'patch' }).then((r) => r.text())
+    await fetch(`${base}/b`, { method: 'post', body: 'x' }).then((r) => r.text()) // standard: upper-cased by fetch
+    await wait(30)
+    const [a, b] = getEntries()
+    assert.equal(line.split(' ')[0], 'patch')
+    assert.equal(a.request.method, 'patch')
+    assert.match(a.curl, /-X patch/)
+    assert.match(a.warnings.join(), /Use "PATCH"/)
+    assert.equal(b.request.method, 'POST')
+  } finally {
+    raw.close()
+  }
+})
+
+test('REVIEW: Request + init.headers shows only the headers really sent', async () => {
+  await fetch(new Request(`${base}/h`, { headers: { 'x-from-request': '1' } }), { headers: { 'x-from-init': '1' } }).then((r) => r.text())
+  await fetch(new Request(`${base}/h`, { headers: { 'x-from-request': '1' } })).then((r) => r.text())
+  await wait(30)
+  const [a, b] = getEntries()
+  assert.deepEqual(Object.keys(a.request.headers), ['x-from-init'])
+  assert.deepEqual(Object.keys(b.request.headers), ['x-from-request'])
+})
+
+test('REVIEW: Blob bodies use the Blob type as Content-Type (no false warning)', async () => {
+  await fetch(`${base}/blob`, { method: 'POST', body: new Blob(['{"a":1}'], { type: 'application/json' }) }).then((r) => r.text())
+  await wait(30)
+  const [e] = getEntries()
+  assert.equal(e.request.headers['content-type'], 'application/json')
+  assert.equal(e.warnings.length, 0)
+})
+
+test('REVIEW: a streaming Request body does not delay the real request', async () => {
+  const hits = []
+  const srv = http.createServer((q, r) => { hits.push(Date.now()); q.resume(); q.on('end', () => r.end('ok')) })
+  await new Promise((r) => srv.listen(0, r))
+  try {
+    const t0 = Date.now()
+    const body = new ReadableStream({ async start(c) { c.enqueue(new TextEncoder().encode('{"x":')); await wait(800); c.enqueue(new TextEncoder().encode('1}')); c.close() } })
+    const done = fetch(new Request(`http://127.0.0.1:${srv.address().port}/up`, { method: 'POST', body, duplex: 'half', headers: { 'content-type': 'application/json' } })).then((r) => r.text())
+    await wait(300)
+    assert.equal(hits.length, 1, 'server should already have the request after 300ms')
+    assert.ok(hits[0] - t0 < 300)
+    await done
+    await wait(50)
+    assert.equal(getEntries()[0].request.body.text, '{"x":1}')
+  } finally {
+    srv.close()
+  }
+})
+
+test('REVIEW: truncated request body is flagged in the warning and the cURL', async () => {
+  install({ maxBodySize: 50 })
+  try {
+    await fetch(`${base}/big`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ big: 'x'.repeat(200) }) }).then((r) => r.text())
+    await wait(30)
+    const [e] = getEntries()
+    assert.match(e.warnings.join(), /bigger than maxBodySize/)
+    assert.match(e.curl, /^# ⚠ next-fetch-inspector: the body was cut/)
+  } finally {
+    install({ maxBodySize: 1000 })
+  }
+})
+
+test('REVIEW: RegExp with /g in ignore and redact options works every time', async () => {
+  install({ ignore: [/skip-g/g], redactBodyKeys: [/myfield/g] })
+  try {
+    for (let i = 0; i < 4; i++) await fetch(`${base}/skip-g`).then((r) => r.text())
+    for (let i = 0; i < 4; i++) {
+      await fetch(`${base}/k`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ myfield: 'S' + i }) }).then((r) => r.text())
+    }
+    await wait(30)
+    const views = getEntries({ redacted: true })
+    assert.equal(views.length, 4) // all /skip-g ignored
+    assert.ok(views.every((e) => !e.request.body.text.includes('"S')))
+  } finally {
+    install({ ignore: [], redactBodyKeys: undefined })
+  }
+})
+
+test('REVIEW: URL redaction handles #fragment tokens and "@" in passwords', () => {
+  const q = makeMatcher(undefined, DEFAULT_REDACT_QUERY)
+  assert.equal(redactUrl('https://app/cb#access_token=T&state=1', q), 'https://app/cb#access_token=[REDACTED]&state=1')
+  assert.equal(redactUrl('https://user:p@ss@host/x', q), 'https://[REDACTED]@host/x')
+  assert.equal(redactUrl('https://h/p?a=1#section-2', q), 'https://h/p?a=1#section-2')
+})
+
+test('REVIEW: malformed cookie does not crash the dashboard route', async () => {
+  const res = await GET(new Request('http://localhost/fetch-inspector?format=json', { headers: { cookie: 'nfi_token_default=%E0%A4%A' } }))
+  assert.equal(res.status, 401)
+})
+
+test('REVIEW: dashboard HTML uses a CSP nonce instead of unsafe-inline', async () => {
+  const res = await GET(authed('http://localhost/fetch-inspector'))
+  const csp = res.headers.get('content-security-policy')
+  const nonce = csp.match(/'nonce-([^']+)'/)[1]
+  assert.doesNotMatch(csp.match(/script-src [^;]+/)[0], /unsafe-inline/)
+  assert.ok((await res.text()).includes(`<script nonce="${nonce}">`))
+})
+
+test('REVIEW: pause/resume is announced in the terminal and data versions differ per boot', async () => {
+  const logs = []
+  const orig = console.log
+  console.log = (...a) => logs.push(a.join(' '))
+  try {
+    install({ log: 'summary' })
+    const { setPaused } = await import('../src/core.js')
+    setPaused(true)
+    setPaused(true) // no duplicate message
+    setPaused(false)
+  } finally {
+    console.log = orig
+    install({ log: false })
+  }
+  assert.equal(logs.filter((l) => l.includes('paused')).length, 1)
+  assert.equal(logs.filter((l) => l.includes('resumed')).length, 1)
+  const { getVersion } = await import('../src/core.js')
+  assert.match(getVersion(), /^[a-z0-9]+-\d+$/)
+})
+
+test('REVIEW: "__proto__" keys in JSON bodies stay normal keys', async () => {
+  const { redactBody, DEFAULT_REDACT_BODY_KEYS } = await import('../src/redact.js')
+  const m = makeMatcher(undefined, DEFAULT_REDACT_BODY_KEYS)
+  const out = redactBody({ kind: 'json', text: '{"__proto__":{"password":"x"},"password":"y"}', truncated: false }, m)
+  assert.equal(out.text, '{"__proto__":{"password":"[REDACTED]"},"password":"[REDACTED]"}')
+  assert.equal({}.password, undefined) // nothing polluted
+})
+
 test('toCurl handles GET / HEAD / DELETE', () => {
   const h = {}
   assert.equal(toCurl({ method: 'GET', url: 'https://a.b', headers: h, body: null }), "curl 'https://a.b'")

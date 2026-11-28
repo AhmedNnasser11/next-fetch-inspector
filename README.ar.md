@@ -46,7 +46,6 @@ export async function register() {
 ```ts
 // app/fetch-inspector/route.ts
 export { GET, POST } from 'next-fetch-inspector/route'
-export const dynamic = 'force-dynamic'
 ```
 
 أول ما `next dev` يشتغل، هيطبعلك في الترمينال لينك فيه token، كده:
@@ -58,6 +57,10 @@ export const dynamic = 'force-dynamic'
 افتحه مرة واحدة، وبعد كده `/fetch-inspector` هيفتح عادي. الـ token ده موجود عشان `next dev` بيبقى مفتوح لكل الشبكة، فمن غيره أي حد معاك على نفس الـ Wi‑Fi يقدر يشوف الـ requests بتاعتك. التفاصيل في [SECURITY.md](./SECURITY.md).
 
 > متسميش الفولدر بحاجة بتبدأ بـ `_`، لأن Next.js بيعتبره private ومش هيعمله route.
+>
+> متضيفش `export const dynamic = 'force-dynamic'`. مش محتاجه، وNext.js 16 بيرفضه لو `cacheComponents` شغال.
+
+**Pause / Resume:** بيوقفوا التسجيل ويرجعوه. الـ requests نفسها بتفضل شغالة عادي، بس مبتتسجلش. ولما يكون واقف، هتلاقي شريط أصفر في الـ dashboard وسطر في الترمينال.
 
 ## الإعدادات
 

@@ -47,8 +47,10 @@ export async function describeBody(body, maxBytes) {
     return { kind: 'formdata', fields, size: undefined, truncated: false }
   }
   if (typeof Blob !== 'undefined' && body instanceof Blob) {
-    if (isTextType(body.type)) return textBody(await body.text(), maxBytes)
-    return { kind: 'binary', size: body.size, truncated: false }
+    // fetch() sends a Blob's own type as the Content-Type.
+    const contentType = body.type || undefined
+    if (isTextType(body.type)) return { ...textBody(await body.text(), maxBytes), contentType }
+    return { kind: 'binary', size: body.size, truncated: false, contentType }
   }
   if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
     const size = /** @type {ArrayBuffer} */ (body).byteLength
@@ -144,6 +146,11 @@ export async function readLimited(stream, limit, timeoutMs = 0) {
  * @param {{method:string, url:string, headers:Record<string,string>, body: any}} req
  */
 export function toCurl(req) {
+  // A truncated body would silently send different data — say so up front.
+  // (A "#" line is a shell comment, so the command still pastes and runs.)
+  const note = req.body?.truncated
+    ? `# ⚠ next-fetch-inspector: the body was cut at ${req.body.text?.length ?? 0} of ${req.body.size ?? '?'} chars (maxBodySize). This command does NOT send the full body.\n`
+    : ''
   let first = 'curl'
   const method = String(req.method)
   if (method === 'HEAD') first += ' -I'
@@ -170,7 +177,7 @@ export function toCurl(req) {
       parts.push(`--data-binary '@body.bin'`)
     }
   }
-  return parts.join(' \\\n  ')
+  return note + parts.join(' \\\n  ')
 }
 
 /**
@@ -183,7 +190,8 @@ export function toFetchSnippet(req) {
   if (Object.keys(req.headers).length) init.headers = req.headers
   if (req.body?.text !== undefined) init.body = req.body.text
   const initStr = Object.keys(init).length ? `, ${JSON.stringify(init, null, 2)}` : ''
-  return `await fetch(${JSON.stringify(req.url)}${initStr})`
+  const note = req.body?.truncated ? '// ⚠ body truncated by next-fetch-inspector (maxBodySize)\n' : ''
+  return `${note}await fetch(${JSON.stringify(req.url)}${initStr})`
 }
 
 /** Builds a HAR 1.2 document. Chrome DevTools > Network can import it. */
