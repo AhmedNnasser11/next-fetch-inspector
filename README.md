@@ -1,6 +1,7 @@
 # next-fetch-inspector: a Network tab for server-side fetch in Next.js
 
 [![npm version](https://img.shields.io/npm/v/next-fetch-inspector.svg)](https://www.npmjs.com/package/next-fetch-inspector)
+[![CI](https://github.com/AhmedNnasser11/next-fetch-inspector/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmedNnasser11/next-fetch-inspector/actions/workflows/ci.yml)
 [![tests](https://img.shields.io/badge/tests-42%20passing-brightgreen.svg)](./docs/testing.md)
 [![Next.js](https://img.shields.io/badge/Next.js-13.4%20→%2016-black.svg)](https://nextjs.org)
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-blue.svg)](./package.json)
