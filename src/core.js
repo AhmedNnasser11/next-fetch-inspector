@@ -204,7 +204,13 @@ async function inspectedCall(target, thisArg, args) {
         'Asked for JSON but got HTML — often a wrong URL hitting a 404/login page, or a proxy error page.'
       )
     }
-    if (response.redirected) entry.warnings.push(`Request was redirected to ${entry.response.url || response.url}.`)
+    // Next.js' patched fetch can return a copy where .redirected is false, so compare URLs too.
+    const finalUrl = response.url && response.url !== String(url) ? response.url : ''
+    if (response.redirected || finalUrl) {
+      entry.response.redirected = true
+      entry.response.url = redactUrl(finalUrl || response.url, opts.redactQueryParams)
+      entry.warnings.push(`Request was redirected to ${entry.response.url}.`)
+    }
     if (response.body && isTextType(ctype) && !ctype?.includes('event-stream')) {
       // Read a clone in the background so the caller is never delayed.
       const clone = response.clone()
