@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4
+
+- Docs: a clear notice that only `fetch()` is captured (not axios, got, node-fetch or `http`), and a terminal screenshot of the dashboard link in the quick start.
+
 ## 0.4.3
 
 - Removed the optional `next` peer dependency. The package never imports Next.js, so it now has zero dependencies of any kind (requirement unchanged: Next.js ≥ 13.4).
