@@ -11,6 +11,9 @@
 
 You get it in your terminal and in a local dashboard. Copy the exact request as cURL and send it to your backend developer, and they can reproduce the bug in one paste.
 
+> [!IMPORTANT]
+> **Works with `fetch()` only.** It records calls made with `fetch` (and libraries built on it, like `ky` and `ofetch`). Requests made with **axios**, `got`, `node-fetch` or Node's `http`/`https` modules don't go through `fetch`, so they won't show up. (axios 1.7+ can use `fetch` if you set `adapter: 'fetch'`.)
+
 ![next-fetch-inspector dashboard showing server-side fetch requests in Next.js, with a warning for a JSON body sent without Content-Type](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-warning.png)
 
 **Try it in 1 minute:** clone the [playground repo](https://github.com/AhmedNnasser11/next-fetch-inspector-playground). It's a Next.js 16 app with a mock API and 21 buttons for GET / POST / PUT / PATCH / DELETE, covering both success and error cases.
@@ -67,6 +70,9 @@ Next.js' built-in [`logging.fetches`](https://nextjs.org/docs/app/api-reference/
 ## Quick start
 
 Setup takes **3 files** and about 2 minutes:
+
+> [!NOTE]
+> Your server code must call `fetch()`. axios and other non-fetch clients are not captured.
 
 ![Where each file goes: instrumentation.ts at the project root, app/fetch-inspector/route.ts, and the logging option in next.config.ts](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/setup.png)
 
@@ -162,9 +168,7 @@ npm run dev
 
 The terminal prints a private link:
 
-```
-▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector#token=28a4…
-```
+![The terminal after npm run dev, with the next-fetch-inspector dashboard link highlighted: http://localhost:3000/fetch-inspector#token=…](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/terminal-link.png)
 
 **Open that link.** Now load any page of your app that calls `fetch()` on the server. The request shows up in the dashboard and in the terminal. The token stays in that browser tab; for a new tab, open the link again.
 

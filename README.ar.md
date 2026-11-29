@@ -6,6 +6,9 @@
 
 بتلاقي كل ده في الترمينال وفي dashboard على جهازك. انسخ الـ request كـ cURL وابعته للـ backend dev، وهو يعيد المشكلة عنده في ثانية.
 
+> [!IMPORTANT]
+> **بتشتغل مع `fetch()` بس.** بتسجل الطلبات اللي بتتعمل بـ `fetch` (والمكتبات المبنية عليها زي `ky` و`ofetch`). الطلبات اللي بتتعمل بـ **axios** أو `got` أو `node-fetch` أو `http`/`https` بتاعة Node مش هتظهر. (axios 1.7 وأحدث تقدر تخليها تستخدم `fetch` بـ `adapter: 'fetch'`.)
+
 ![Dashboard](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-warning.png)
 
 **جربها في دقيقة:** [الـ Playground](https://github.com/AhmedNnasser11/next-fetch-inspector-playground). مشروع Next.js 16 جاهز، فيه API وهمي و21 زرار GET / POST / PUT / PATCH / DELETE، منهم حالات نجاح وحالات خطأ.
@@ -104,13 +107,9 @@ export default nextConfig
 
 **④ شغّل المشروع:** اعمل `npm run dev`، وهيطبعلك لينك خاص زي ده:
 
-</div>
 
-```
-▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector#token=…
-```
+![الترمينال وفيه لينك الـ dashboard](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/terminal-link.png)
 
-<div dir="rtl">
 
 افتح اللينك، وبعدين افتح أي صفحة في مشروعك بتعمل `fetch()` على السيرفر، وهتلاقي الـ request ظهر. الـ token بيفضل في التاب دي بس، فلو فتحت تاب جديدة افتح اللينك تاني.
 

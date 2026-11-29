@@ -2,6 +2,9 @@
 
 This guide takes you from zero to seeing your first server-side `fetch()` in about two minutes.
 
+> [!IMPORTANT]
+> **Works with `fetch()` only.** axios, `got`, `node-fetch` and Node's `http`/`https` aren't captured. (axios 1.7+ works if you set `adapter: 'fetch'`.)
+
 > Want to try it without touching your project? Clone the [playground](https://github.com/AhmedNnasser11/next-fetch-inspector-playground) and run `npm install && npm run dev`.
 
 ## The 3 files you'll touch
@@ -88,9 +91,7 @@ npm run dev
 
 The terminal prints a private link:
 
-```
-▸ next-fetch-inspector dashboard: http://localhost:3000/fetch-inspector#token=28a4d88c…
-```
+![The terminal after npm run dev, with the dashboard link highlighted](./images/terminal-link.png)
 
 Open that link, then load any page of your app that calls `fetch()` on the server. The request shows up in the dashboard, and in the terminal like this:
 
