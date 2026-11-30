@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5
+
+- Fix: `next build` failed on Next.js 14 (webpack) when the dashboard route was present.
+- The dashboard link is no longer printed in production.
+- Docs: Next.js 14 setup (`next.config.mjs` + `experimental.instrumentationHook`), and a clear statement that axios isn't supported.
+
 ## 0.4.4
 
 - Docs: a clear notice that only `fetch()` is captured (not axios, got, node-fetch or `http`), and a terminal screenshot of the dashboard link in the quick start.

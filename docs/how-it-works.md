@@ -51,7 +51,7 @@ The page itself contains no data. It reads the token from the link's `#fragment`
 
 ## Good to know
 
-- `fetch` is what's recorded. That includes libraries built on it (ky, ofetch, graphql-request, axios with `adapter: 'fetch'`).
+- `fetch` is what's recorded. That includes libraries built on it (ky, ofetch, graphql-request).
 - A `fetch` made from inside another recorded `fetch` call (e.g. a token refresh inside a custom fetch wrapper) is shown as part of that call.
 - Duration is the time until the response headers arrive.
 - A `ReadableStream` passed as `init.body` is shown as `<stream>`, so it's never consumed twice.

@@ -7,7 +7,7 @@
 بتلاقي كل ده في الترمينال وفي dashboard على جهازك. انسخ الـ request كـ cURL وابعته للـ backend dev، وهو يعيد المشكلة عنده في ثانية.
 
 > [!IMPORTANT]
-> **بتشتغل مع `fetch()` بس.** بتسجل الطلبات اللي بتتعمل بـ `fetch` (والمكتبات المبنية عليها زي `ky` و`ofetch`). الطلبات اللي بتتعمل بـ **axios** أو `got` أو `node-fetch` أو `http`/`https` بتاعة Node مش هتظهر. (axios 1.7 وأحدث تقدر تخليها تستخدم `fetch` بـ `adapter: 'fetch'`.)
+> **بتشتغل مع `fetch()` بس.** بتسجل الطلبات اللي بتتعمل بـ `fetch` (والمكتبات المبنية عليها زي `ky` و`ofetch`). الطلبات اللي بتتعمل بـ **axios** أو `got` أو `node-fetch` أو `http`/`https` بتاعة Node مش هتظهر.
 
 ![Dashboard](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-warning.png)
 
@@ -102,6 +102,18 @@ const nextConfig: NextConfig = {
 
 export default nextConfig
 ```
+
+> [!NOTE]
+> **لو على Next.js 14:** استخدم `next.config.mjs` (Next 14 مش بيقرا `next.config.ts`)، وشغّل الـ instrumentation hook، لأنه مش متفعّل افتراضيًا غير من Next 15:
+>
+> ```js
+> // next.config.mjs
+> const nextConfig = {
+>   experimental: { instrumentationHook: true },
+>   logging: { incomingRequests: { ignore: [/\/fetch-inspector/] } },
+> }
+> export default nextConfig
+> ```
 
 <div dir="rtl">
 

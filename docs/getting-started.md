@@ -3,7 +3,7 @@
 This guide takes you from zero to seeing your first server-side `fetch()` in about two minutes.
 
 > [!IMPORTANT]
-> **Works with `fetch()` only.** axios, `got`, `node-fetch` and Node's `http`/`https` aren't captured. (axios 1.7+ works if you set `adapter: 'fetch'`.)
+> **Works with `fetch()` only.** axios, `got`, `node-fetch` and Node's `http`/`https` aren't captured.
 
 > Want to try it without touching your project? Clone the [playground](https://github.com/AhmedNnasser11/next-fetch-inspector-playground) and run `npm install && npm run dev`.
 
@@ -83,6 +83,18 @@ export default nextConfig
 
 If you already have a config, just add the `logging` key next to your other options. If you already have `logging` (e.g. `fetches: { fullUrl: true }`), add `incomingRequests` inside it. With `next.config.js` / `.mjs`, the same object works without the type import.
 
+> [!NOTE]
+> **On Next.js 14?** Use `next.config.mjs` (Next 14 doesn't read `next.config.ts`) and turn on the instrumentation hook, which Next 15+ has on by default:
+>
+> ```js
+> // next.config.mjs
+> const nextConfig = {
+>   experimental: { instrumentationHook: true },
+>   logging: { incomingRequests: { ignore: [/\/fetch-inspector/] } },
+> }
+> export default nextConfig
+> ```
+
 ## Step ④: Run it and open the link
 
 ```bash
@@ -126,4 +138,4 @@ If you open `/fetch-inspector` without the link, you'll see this:
 | "Open the link from your terminal" | Open the `#token=…` link printed when `next dev` starts. The token is also in `.next/cache/next-fetch-inspector/token`. |
 | Dashboard 404 | The route file must be `app/fetch-inspector/route.ts`, or set `dashboardPath` if you used another path. It's always 404 in production. |
 | No `from …` line | Use Node.js ≥ 20.16. Under `--webpack`, only the file is shown, without a line number. |
-| Request never appears | It may be ignored (Next.js internals, or your `ignore` list), recording may be paused, or it isn't a `fetch` (e.g. axios without the fetch adapter). |
+| Request never appears | It may be ignored (Next.js internals, or your `ignore` list), recording may be paused, or it isn't a `fetch` (e.g. axios). |

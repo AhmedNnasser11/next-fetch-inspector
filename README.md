@@ -12,7 +12,7 @@
 You get it in your terminal and in a local dashboard. Copy the exact request as cURL and send it to your backend developer, and they can reproduce the bug in one paste.
 
 > [!IMPORTANT]
-> **Works with `fetch()` only.** It records calls made with `fetch` (and libraries built on it, like `ky` and `ofetch`). Requests made with **axios**, `got`, `node-fetch` or Node's `http`/`https` modules don't go through `fetch`, so they won't show up. (axios 1.7+ can use `fetch` if you set `adapter: 'fetch'`.)
+> **Works with `fetch()` only.** It records calls made with `fetch` (and libraries built on it, like `ky` and `ofetch`). Requests made with **axios**, `got`, `node-fetch` or Node's `http`/`https` modules don't go through `fetch`, so they won't show up.
 
 ![next-fetch-inspector dashboard showing server-side fetch requests in Next.js, with a warning for a JSON body sent without Content-Type](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-warning.png)
 
@@ -158,6 +158,18 @@ export default nextConfig
 
 If you already have a `logging` key (e.g. `logging: { fetches: { fullUrl: true } }`), add `incomingRequests` next to what's there.
 
+> [!NOTE]
+> **On Next.js 14?** Use `next.config.mjs` (Next 14 doesn't read `next.config.ts`) and turn on the instrumentation hook, which Next 15+ has on by default:
+>
+> ```js
+> // next.config.mjs
+> const nextConfig = {
+>   experimental: { instrumentationHook: true },
+>   logging: { incomingRequests: { ignore: [/\/fetch-inspector/] } },
+> }
+> export default nextConfig
+> ```
+
 </details>
 
 ### ④ Run it
@@ -260,10 +272,10 @@ Open the dashboard, select the request, and click **Copy cURL**. It contains the
 The inspector tells you. Cache hits are marked `⚡ served by the Next.js cache — no network request was made`.
 
 **Does it work in production?**
-It's made for `next dev`. If you need records from production, `allowInProduction: true` turns on terminal logging, `onEntry` and `getEntries()`. The dashboard stays a development-only page.
+It's made for `next dev`. If you need records from production, `allowInProduction: true` turns on terminal logging, `onEntry` and `getEntries()`. The dashboard stays a development-only page. For this, drop the `NODE_ENV === 'development'` check around `install()` in `instrumentation.ts`.
 
 **Does it work with axios?**
-It records `fetch`. axios works when you use its `fetch` adapter (`adapter: 'fetch'`).
+No. It records `fetch()` only.
 
 **Does it slow my app down?**
 Responses are cloned and read in the background, so your code never waits. Bodies are capped (`maxBodySize`), and only the last 50 requests are kept.
@@ -288,7 +300,7 @@ More: [docs/faq.md](./docs/faq.md)
 
 ## Requirements
 
-- Next.js ≥ 13.4 (App Router + `instrumentation.ts`). Tested on **Next.js 16.4** with Turbopack and `--webpack`.
+- Next.js ≥ 13.4 (App Router + `instrumentation.ts`). On 13.4–14, set `experimental.instrumentationHook: true`. Tested on **Next.js 14.2, 15.5 and 16.4**, with Turbopack and webpack.
 - Node.js ≥ 20.9. **≥ 20.16 recommended**, for source locations and a dashboard token that survives restarts.
 
 ## Credits

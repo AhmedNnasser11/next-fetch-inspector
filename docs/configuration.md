@@ -34,7 +34,7 @@ export async function register() {
 | `dashboardToken` | `boolean` | `true` | Require the private link's token to read dashboard data. `false` is meant for isolated environments; only `localhost` host names are answered. |
 | `dashboardHosts` | `string[]` | `[]` | With `dashboardToken: false`, extra `Host` names to answer (e.g. `'dev.box:3000'`). |
 | `dashboardPath` | `string \| false` | `'/fetch-inspector'` | Path used in the startup link. `false` prints no link. |
-| `allowInProduction` | `boolean` | `false` | Also record when `NODE_ENV=production` (terminal, `onEntry`, `getEntries()`). The dashboard is a development-only page. |
+| `allowInProduction` | `boolean` | `false` | Also record when `NODE_ENV=production` (terminal, `onEntry`, `getEntries()`). The dashboard is a development-only page. Remove the `NODE_ENV === 'development'` check in `instrumentation.ts` to use it. |
 | `onEntry` | `(entry: FetchEntry) => void` | – | Called for every finished request, with the same masking as the terminal. |
 
 ### Built-in secret patterns

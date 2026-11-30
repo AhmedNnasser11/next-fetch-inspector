@@ -13,7 +13,7 @@ import {
 import { getDashboardToken } from './auth.js'
 import { cleanSource, mapPosition } from './sourcemap.js'
 
-export const VERSION = '0.4.4'
+export const VERSION = '0.4.5'
 
 /** fetch() upper-cases only these methods; anything else is sent exactly as written. */
 const NORMALIZED_METHODS = new Set(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT'])
@@ -113,6 +113,8 @@ function announce(state) {
   state.announced = true
   const path = state.options.dashboardPath
   if (!path) return
+  // The dashboard route only answers in development, so don't advertise it elsewhere.
+  if (globalThis.process?.env?.NODE_ENV === 'production') return
   const port = globalThis.process?.env?.PORT || '3000'
   // The token goes in the #fragment: browsers never send it to the server.
   const token = state.options.dashboardToken === false ? '' : `#token=${encodeURIComponent(getDashboardToken())}`
@@ -473,7 +475,10 @@ const fromFileUrl = (p) => {
 }
 let OWN_DIR = ''
 try {
-  OWN_DIR = fromFileUrl(new URL('.', import.meta.url).href)
+  // Not `new URL('.', import.meta.url)`: webpack 5 (Next 14) treats that as an
+  // asset reference and breaks `next build`.
+  const here = import.meta.url
+  OWN_DIR = fromFileUrl(String(here)).replace(/[^/]*$/, '')
 } catch {}
 
 /** Finds the first stack frame that belongs to the user's code. */

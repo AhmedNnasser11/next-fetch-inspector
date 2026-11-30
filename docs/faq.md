@@ -27,11 +27,11 @@ Yes. It runs in development, and the dashboard is 404 in production. The dashboa
 ### Does it store my requests?
 Only in memory, the last 50 by default (`maxEntries`), until you click **Clear** or restart `next dev`. Nothing is written to disk except the dashboard token and HAR files you export.
 
-### Does it work with axios, ky, ofetch, GraphQL clients?
-Anything built on `fetch` works: ky, ofetch, graphql-request, Apollo with fetch, and axios with `adapter: 'fetch'`. axios' default Node adapter (`http`) is not captured.
+### Does it work with axios?
+No. It records `fetch()` only. Libraries built on `fetch` (ky, ofetch, graphql-request, Apollo with fetch) work.
 
 ### Does it work with the Pages Router?
-It should: `instrumentation.ts` wraps `fetch` for the whole server process, so `getServerSideProps` and API routes go through it too. Testing so far has been on the App Router, so please open an issue if something is missing. Next.js ≥ 13.4 is required.
+It should: `instrumentation.ts` wraps `fetch` for the whole server process, so `getServerSideProps` and API routes go through it too. Testing so far has been on the App Router, so please open an issue if something is missing. Next.js ≥ 13.4 is required (on 13.4–14, set `experimental.instrumentationHook: true` in `next.config.mjs`).
 
 ### Does it work with Turbopack / webpack / Edge?
 Turbopack and webpack: yes. Turbopack gives exact `file:line:col`; webpack gives the file. Edge: requests are logged to the terminal, but keep the dashboard route on Node.js.
