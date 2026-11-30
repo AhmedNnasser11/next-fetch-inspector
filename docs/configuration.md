@@ -21,7 +21,7 @@ export async function register() {
 
 | Option | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `log` | `'full' \| 'summary' \| 'curl' \| false` | `'full'` (`'summary'` when `CI` is set) | Terminal output. `summary` shows one block per request (status, time, source, warnings). `curl` adds the cURL. `full` adds headers and bodies. |
+| `log` | `'full' \| 'summary' \| 'curl' \| false` | `'summary'` | Terminal output. `summary` shows one block per request (status, time, source, warnings). `curl` adds the cURL. `full` adds headers and bodies. |
 | `maxEntries` | `number` | `50` | How many requests are kept in memory for the dashboard. Oldest are dropped first. |
 | `maxBodySize` | `number` | `100_000` | Max characters of each request / response body that are captured. Larger bodies are cut, with a warning and a `# ⚠` note in the cURL. |
 | `maxLogBodySize` | `number` | `1_500` | Max characters of a body printed in the terminal. The dashboard shows up to `maxBodySize`. |

@@ -110,7 +110,21 @@ export async function register() {
 }
 ```
 
-That's enough for the terminal: every server-side `fetch()` is now printed with its request, response and cURL.
+That's enough for the terminal: every server-side `fetch()` now prints a short line (method, URL, status, time and the file that called it). The full request, response and cURL are in the dashboard.
+
+Want more or less in the terminal? Pass `log` to `install()`:
+
+| `log` | What the terminal shows for each request |
+|---|---|
+| `'summary'` (default) | One short block: method, URL, status, time, source file, warnings |
+| `'curl'` | The summary plus the cURL command |
+| `'full'` | Everything: headers, bodies and cURL |
+| `false` | Nothing (only the dashboard link at startup) |
+
+```ts
+const { install } = await import('next-fetch-inspector')
+install({ log: 'curl' })
+```
 
 ### ② Add the dashboard: `app/fetch-inspector/route.ts`
 
@@ -235,7 +249,7 @@ export async function register() {
   if (process.env.NODE_ENV === 'development') {
     const { install } = await import('next-fetch-inspector')
     install({
-      log: 'summary',                 // 'full' (default) | 'summary' | 'curl' | false
+      log: 'summary',                 // 'summary' (default) | 'curl' | 'full' | false
       maxEntries: 50,                 // requests kept in memory (default 50)
       ignore: ['/health'],            // added to the built-in Next.js ignores
       redactBodyKeys: ['iban'],       // extra secret field names (terminal & shared exports)

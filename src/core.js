@@ -13,7 +13,7 @@ import {
 import { getDashboardToken } from './auth.js'
 import { cleanSource, mapPosition } from './sourcemap.js'
 
-export const VERSION = '0.4.5'
+export const VERSION = '0.4.6'
 
 /** fetch() upper-cases only these methods; anything else is sent exactly as written. */
 const NORMALIZED_METHODS = new Set(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT'])
@@ -25,14 +25,9 @@ export function normalizeMethod(m) {
 const STATE_KEY = Symbol.for('next-fetch-inspector.state')
 
 /** @type {Required<import('./types').InspectorOptions>} */
-const isCI = () => {
-  const ci = globalThis.process?.env?.CI
-  return !!ci && ci !== 'false' && ci !== '0'
-}
-
 const DEFAULTS = {
-  // In CI, logs are often public: print one line per request instead of bodies.
-  log: isCI() ? 'summary' : 'full',
+  // One short block per request; full headers and bodies live in the dashboard.
+  log: 'summary',
   maxEntries: 50,
   maxBodySize: 100_000,
   maxLogBodySize: 1_500,

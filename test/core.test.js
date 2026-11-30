@@ -550,12 +550,12 @@ test('security: weak NEXT_FETCH_INSPECTOR_TOKEN values are refused', async () =>
   assert.equal(await run('x'.repeat(40)), 'x'.repeat(40))
 })
 
-test('CI defaults to one-line logs (no bodies in CI logs)', async () => {
+test('defaults to summary logs (no bodies in the terminal), in CI or not', async () => {
   const { execFile } = await import('node:child_process')
   const code = "import('" + new URL('../src/core.js', import.meta.url).href + "').then(m => process.stdout.write(String(m.getOptions().log)))"
   const run = (env) => new Promise((res) => execFile(process.execPath, ['-e', code], { env: { ...process.env, CI: '', ...env } }, (e, o) => res(o)))
   assert.equal(await run({ CI: 'true' }), 'summary')
-  assert.equal(await run({ CI: '' }), 'full')
+  assert.equal(await run({ CI: '' }), 'summary')
 })
 
 test('shared (redacted) views hide the home directory in "called from"', async () => {

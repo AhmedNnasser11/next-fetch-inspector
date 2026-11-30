@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6
+
+- The terminal now defaults to `log: 'summary'` (one short block per request). Full headers and bodies stay in the dashboard; use `log: 'full'` to print them.
+- Docs: a table of the `log` options.
+
 ## 0.4.5
 
 - Fix: `next build` failed on Next.js 14 (webpack) when the dashboard route was present.

@@ -50,7 +50,7 @@ The tests start real local HTTP servers, so every test makes real `fetch()` call
 | HTML, JSON, HAR | Page, data, "unchanged" polling, both HAR exports, Clear |
 | real values by default | Real tokens in the dashboard; masked with Hide secrets and in the default HAR |
 | terminal & `onEntry` | Masked by default; real values with `redact: false` |
-| CI | One-line logs when `CI` is set |
+| Default log | `summary` (no bodies in the terminal) |
 
 ### Security
 

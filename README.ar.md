@@ -131,6 +131,29 @@ export default nextConfig
 
 ![Terminal](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/terminal.png)
 
+افتراضيًا الترمينال بيطبع ملخص قصير لكل request، والتفاصيل كلها في الـ dashboard. تقدر تغيّر ده بـ `log`:
+
+</div>
+
+| `log` | الترمينال بيعرض إيه |
+|---|---|
+| `'summary'` (الافتراضي) | ملخص قصير: الـ method والـ URL والـ status والوقت والملف |
+| `'curl'` | الملخص + أمر الـ cURL |
+| `'full'` | كل حاجة: الـ headers والـ body والـ cURL |
+| `false` | ولا حاجة، غير لينك الـ dashboard أول ما السيرفر يشتغل |
+
+```ts
+// instrumentation.ts
+export async function register() {
+  if (process.env.NODE_ENV === 'development') {
+    const { install } = await import('next-fetch-inspector')
+    install({ log: 'summary' })
+  }
+}
+```
+
+<div dir="rtl">
+
 ## Copy cURL
 
 ![cURL](https://raw.githubusercontent.com/AhmedNnasser11/next-fetch-inspector/main/docs/images/dashboard-curl.png)
